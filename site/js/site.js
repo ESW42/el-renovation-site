@@ -92,7 +92,7 @@
   }));
 
   /* ---------- titres : un léger tassement en entrant, créé seulement hors écran ---------- */
-  const rvs = $$('[data-rv]');
+  const rvs = $$('[data-rv]:not(.statement)');
   if (rvs.length && 'IntersectionObserver' in window && !calm.matches) {
     const vh = innerHeight;
     const later = rvs.filter((el) => el.getBoundingClientRect().top > vh);
@@ -104,6 +104,63 @@
       io.unobserve(e.target);
     }), { rootMargin: '0px 0px -8% 0px' });
     later.forEach((el) => io.observe(el));
+  }
+
+  /* ---------- entrées en cascade : seulement pour ce qui est encore sous l'écran au chargement ---------- */
+  if ('IntersectionObserver' in window && !calm.matches) {
+    const sets = [['.index', 'li > .row', 90], ['.price-list', 'li > .price-row', 90], ['.steps', '.step', 110], ['.gallery', 'li', 70], ['.strip', 'li', 90], ['.duo', '.ba', 120], ['.figures', 'div', 90], ['.faq', 'details', 60], ['.zones-l ul', 'li', 28], ['.rules', 'li', 60]];
+    const vh = innerHeight, step = new Map();
+    const items = [];
+    sets.forEach(([box, item, ms]) => $$(box).forEach((b) => $$(':scope > ' + item, b).forEach((el) => {
+      if (el.getBoundingClientRect().top < vh * 0.92) return;
+      el.classList.add('st-wait'); step.set(el, ms); items.push(el);
+    })));
+    /* les chiffres comptent jusqu'à leur valeur quand ils arrivent */
+    const count = (dd) => {
+      const t = [...dd.childNodes].find((n) => n.nodeType === 3 && /\d/.test(n.nodeValue)); if (!t) return;
+      const end = parseInt(t.nodeValue, 10), rest = t.nodeValue.replace(/^\d+/, ''); if (!end) return;
+      const t0 = performance.now(), dur = 1100;
+      const tick = (now) => { const k = Math.min(1, (now - t0) / dur); t.nodeValue = Math.round(end * (1 - Math.pow(1 - k, 4))) + rest; if (k < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    };
+    const io = new IntersectionObserver((es) => {
+      es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
+        .forEach((e, k) => {
+          const el = e.target; io.unobserve(el);
+          el.style.setProperty('--dl', Math.min(k * step.get(el), 600) + 'ms');
+          el.classList.add('st-go');
+          requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('st-wait')));
+          if (el.parentElement.matches('.figures')) setTimeout(() => count($('dd', el)), Math.min(k * 90, 600));
+        });
+    }, { rootMargin: '0px 0px -6% 0px' });
+    items.forEach((el) => io.observe(el));
+
+    /* phrase d'accroche : les mots passent à l'encre au rythme de la lecture */
+    $$('.statement').forEach((st) => {
+      st.removeAttribute('data-rv');
+      const io2 = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting) return; io2.disconnect();
+        const walk = document.createTreeWalker(st, NodeFilter.SHOW_TEXT); const texts = [];
+        while (walk.nextNode()) texts.push(walk.currentNode);
+        texts.forEach((t) => {
+          const frag = document.createDocumentFragment();
+          t.nodeValue.split(/([ \n\t]+)/).forEach((w) => { if (!w) return; if (!w.trim()) frag.append(w); else { const s = document.createElement('span'); s.className = 'wd'; s.textContent = w; frag.append(s); } });
+          t.replaceWith(frag);
+        });
+        const words = $$('.wd', st);
+        const paint = () => {
+          const r = st.getBoundingClientRect();
+          const p = Math.max(0, Math.min(1, (innerHeight * 0.8 - r.top) / (r.height + innerHeight * 0.25)));
+          const n = Math.round(p * words.length);
+          words.forEach((w, i) => w.classList.toggle('on', i < n));
+          if (n >= words.length) { removeEventListener('scroll', onS); st.classList.remove('is-reading'); }
+        };
+        let raf = 0; const onS = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+        paint(); st.classList.add('is-reading');
+        addEventListener('scroll', onS, { passive: true });
+      }, { rootMargin: '0px' });
+      io2.observe(st);
+    });
   }
 
   /* ---------- réalisations : filtres et visionneuse ---------- */

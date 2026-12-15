@@ -308,7 +308,7 @@ ${body}
 `;
   const out = join(ROOT, path, path.endsWith('.html') ? '' : 'index.html');
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, frType(html));
+  writeFileSync(out, maskWords(frType(html)));
   return path;
 }
 
@@ -316,6 +316,12 @@ ${body}
 /* typographie française : espace fine insécable avant ? ! : ; dans le texte visible */
 const frType = (html) => html.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>)/).map((part, i) =>
   i % 2 ? part : part.replace(/>([^<]+)</g, (m, t) => '>' + t.replace(/ ([?!:;])/g, '\u00A0$1') + '<')).join('');
+
+
+/* titres : chaque mot dans un masque, pour une montée mot à mot (le texte reste lisible tel quel sans CSS ni JS) */
+const wrapWords = (inner) => { let n = 0; return inner.split(/(<[^>]+>)/).map((part) => part.startsWith('<') ? part
+  : part.split(/([ \n\t]+)/).map((w) => (!w.trim() ? w : `<span class="w"><span style="--w:${n++}">${w}</span></span>`)).join('')).join(''); };
+const maskWords = (html) => html.replace(/<(h1|h2)([^>]*\bdata-(?:in|rv)\b[^>]*)>([\s\S]*?)<\/\1>/g, (m, tag, attrs, inner) => `<${tag}${attrs}>${wrapWords(inner)}</${tag}>`);
 
 /* ---------- blocks ---------- */
 const btn = (href, text, cls = '') => `<a class="btn ${cls}" href="${href}">${text}<span class="btn-i" aria-hidden="true">${I.right}</span></a>`;

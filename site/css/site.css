@@ -354,16 +354,74 @@ legend span{font-size:.9rem;letter-spacing:0;color:var(--ink-3);font-variant-num
 /* ---------- mouvement (seulement si le visiteur l'accepte) ---------- */
 @media (prefers-reduced-motion:no-preference){
   .js [data-in]{animation:in var(--d3) var(--ease) .1s both}
-  .js [data-in="2"]{animation-delay:.22s}
-  .js [data-in="3"]{animation-delay:.34s}
+  .js [data-in="2"]{animation-delay:.32s}
+  .js [data-in="3"]{animation-delay:.44s}
   @keyframes in{from{transform:translateY(24px);opacity:.01}to{transform:none;opacity:1}}
+
+  /* titres : chaque mot monte de sous sa propre ligne */
+  .js :is(h1,h2) .w{display:inline-block;overflow:clip;vertical-align:top;padding:.14em .02em .12em;margin:-.14em -.02em -.12em}
+  .js :is(h1,h2) .w>span{display:inline-block}
+  .js h1[data-in]{animation:none}
+  .js h1[data-in] .w>span{animation:rise 1.1s var(--ease) calc(min(var(--w),10) * 45ms) both}
+  @keyframes rise{from{transform:translateY(70%)}to{transform:none}}
+  .js h2.rv-wait .w>span{transform:translateY(112%)}
+  .js h2.rv-go .w>span{transition:transform 1.1s var(--ease) calc(min(var(--w),10) * 40ms)}
   /* la photo se découvre comme une passe de pistolet à peinture, en biais (un voile qui se retire : l'image, elle, est peinte tout de suite) */
   .js [data-coat]:not(.hero-ph){position:relative}
   .js [data-coat]::after{content:"";position:absolute;inset:-1px;z-index:1;background:var(--ground);pointer-events:none;animation:coat 1.3s var(--ease-move) .05s both}
-  .js .hero-ph[data-coat]::after{background:var(--ink)}
+  .js .hero-ph[data-coat]::after{content:none}
+  .js .hero-ph[data-coat]{animation:coat-in 1.3s var(--ease-move) .05s both}
+  @keyframes coat-in{from{clip-path:polygon(0 0,0 0,-25% 100%,-25% 100%)}to{clip-path:polygon(0 0,125% 0,100% 100%,-25% 100%)}}
   @keyframes coat{from{clip-path:polygon(-25% 0,125% 0,125% 100%,-25% 100%)}to{clip-path:polygon(125% 0,125% 0,125% 100%,100% 100%)}}
-  .js .rv-wait{transform:translateY(.5em);clip-path:inset(-20% 0 100% 0)}
-  .js .rv-go{clip-path:inset(-20% 0 -30% 0);transition:transform var(--d3) var(--ease),clip-path var(--d3) var(--ease)}
+  .js .rv-wait:not(h2){transform:translateY(.5em);clip-path:inset(-20% 0 100% 0)}
+  .js .rv-go:not(h2){clip-path:inset(-20% 0 -30% 0);transition:transform var(--d3) var(--ease),clip-path var(--d3) var(--ease)}
+
+  /* entrées en cascade, créées par le script seulement pour ce qui est encore hors écran ; --dl = rang dans la vague */
+  /* index des services et tarifs : le filet se trace, le texte monte, la photo s'ouvre */
+  .js :is(.row,.price-row):is(.st-wait,.st-go){border-top-color:transparent}
+  .js :is(.row,.price-row):is(.st-wait,.st-go)::after{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:var(--line);transform-origin:left;transition:transform 1.1s var(--ease-move) var(--dl,0s)}
+  .js :is(.row,.price-row).st-wait::after{transform:scaleX(0)}
+  .js :is(.row,.price-row).st-wait>:not(.row-ph){transform:translateY(45%);clip-path:inset(0 0 100% 0)}
+  .js :is(.row,.price-row).st-go>:not(.row-ph){clip-path:inset(-30% -5% -30% -5%);transition:transform 1s var(--ease) calc(var(--dl,0s) + .18s),clip-path 1s var(--ease) calc(var(--dl,0s) + .18s)}
+  .js .row.st-wait .row-ph{clip-path:inset(0 0 0 100%)}
+  .js .row.st-go .row-ph{clip-path:inset(0);transition:clip-path 1.1s var(--ease-move) calc(var(--dl,0s) + .3s)}
+  .js .row.st-wait .row-ph img{transform:scale(1.25)}
+  .js .row.st-go .row-ph img{transition:transform 1.4s var(--ease) calc(var(--dl,0s) + .3s)}
+  .js .row.st-go:hover .row-ph img{transition-delay:0s}
+  /* étapes : la photo se peint en biais, puis le texte */
+  .js .step.st-wait .step-ph{clip-path:polygon(0 0,0 0,-25% 100%,-25% 100%)}
+  .js .step.st-go .step-ph{clip-path:polygon(0 0,125% 0,100% 100%,-25% 100%);transition:clip-path 1.2s var(--ease-move) var(--dl,0s)}
+  .js .step.st-wait .step-ph img{transform:scale(1.15)}
+  .js .step.st-go .step-ph img{transition:transform 1.6s var(--ease) var(--dl,0s)}
+  .js .step.st-wait .step-tx{transform:translateY(24px);clip-path:inset(0 0 100% 0)}
+  .js .step.st-go .step-tx{clip-path:inset(-10% -5% -20% -5%);transition:transform 1s var(--ease) calc(var(--dl,0s) + .3s),clip-path 1s var(--ease) calc(var(--dl,0s) + .3s)}
+  /* photos des galeries : un rideau qui remonte */
+  .js :is(.gallery,.strip,.duo)>.st-wait{clip-path:inset(100% 0 0 0)}
+  .js :is(.gallery,.strip,.duo)>.st-go{clip-path:inset(0);transition:clip-path 1.1s var(--ease-move) var(--dl,0s)}
+  .js :is(.gallery,.strip)>.st-wait img{transform:scale(1.18)}
+  .js :is(.gallery,.strip)>.st-go img{transition:transform 1.5s var(--ease) var(--dl,0s)}
+  .js .gallery>.st-go button:hover img{transition-delay:0s}
+  /* lignes de texte (chiffres, FAQ, communes, engagements) */
+  .js :is(.figures>div,.faq details,.zones-l li,.rules li).st-wait{transform:translateY(.7em);clip-path:inset(0 0 100% 0)}
+  .js :is(.figures>div,.faq details,.zones-l li,.rules li).st-go{clip-path:inset(-20% -5% -30% -5%);transition:transform 1s var(--ease) var(--dl,0s),clip-path 1s var(--ease) var(--dl,0s)}
+  /* phrase d'accroche : les mots prennent l'encre au fil du défilement */
+  .statement .wd{transition:color .5s var(--ease)}
+  .statement.is-reading .wd{color:#7d848a}
+  .statement.is-reading .wd.on{color:var(--ink)}
+  /* la photo d'en-tête se pose après la passe de peinture */
+  .js .phero-ph img{animation:settle-in 1.8s var(--ease) .2s both}
+  @keyframes settle-in{from{transform:scale(1.12)}to{transform:none}}
+  /* FAQ : la réponse s'ouvre en douceur là où le navigateur le permet */
+  @supports (interpolate-size:allow-keywords){
+    :root{interpolate-size:allow-keywords}
+    .faq details::details-content{block-size:0;overflow:clip;transition:block-size var(--d2) var(--ease),content-visibility var(--d2) allow-discrete}
+    .faq details[open]::details-content{block-size:auto}
+  }
+  /* visionneuse */
+  .lb[open]{animation:lb-in var(--d1) var(--ease)}
+  .lb[open] img{animation:lb-img var(--d2) var(--ease)}
+  @keyframes lb-in{from{opacity:0}}
+  @keyframes lb-img{from{transform:scale(.96);opacity:0}}
   @supports (animation-timeline:view()){
     .band img{animation:settle linear both;animation-timeline:view();animation-range:entry 0% exit 0%}
     @keyframes settle{from{transform:scale(1.14) translateY(-3%)}to{transform:scale(1) translateY(0)}}

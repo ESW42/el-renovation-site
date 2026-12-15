@@ -2,6 +2,9 @@
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+/* empreinte des fichiers CSS et JS : chaque version a sa propre adresse, le cache du navigateur ne sert jamais l'ancienne */
+const VER = Object.fromEntries(['css/site.css', 'js/site.js'].map((f) => [f.split('.').pop(), createHash('sha1').update(readFileSync(new URL('../site/' + f, import.meta.url))).digest('hex').slice(0, 10)]));
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const IM = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'imgs.json'), 'utf8'));
@@ -255,7 +258,7 @@ function page({ path, title, desc, body, graph = [], ogImage = '/img/share.jpg',
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/fonts/apfel-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/site.css?v=${VER.css}">
 <script>document.documentElement.classList.add('js')</script>
 ${ld({ '@context': 'https://schema.org', '@graph': [WEBSITE, BUSINESS, { '@type': 'WebPage', '@id': url + '#page', url, name: title, description: desc, isPartOf: { '@id': SITE + '/#site' }, about: { '@id': SITE + '/#entreprise' }, inLanguage: 'fr-FR', dateModified: TODAY }, ...graph] })}
 </head>
@@ -299,7 +302,7 @@ ${body}
   <a class="bar-wa" href="${BIZ.wa}" rel="noopener" aria-label="Écrire sur WhatsApp">${I.wa}</a>
   <a class="bar-q" href="/contact/">Devis gratuit</a>
 </nav>
-<script src="/js/site.js" defer></script>
+<script src="/js/site.js?v=${VER.js}" defer></script>
 </body>
 </html>
 `;

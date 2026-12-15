@@ -112,7 +112,8 @@
     const vh = innerHeight, step = new Map();
     const items = [];
     sets.forEach(([box, item, ms]) => $$(box).forEach((b) => $$(':scope > ' + item, b).forEach((el) => {
-      if (el.getBoundingClientRect().top < vh * 0.92) return;
+      const r = el.getBoundingClientRect();
+      if (r.top < vh * 0.92 || r.left >= innerWidth) return;
       el.classList.add('st-wait'); step.set(el, ms); items.push(el);
     })));
     /* les chiffres comptent jusqu'à leur valeur quand ils arrivent */

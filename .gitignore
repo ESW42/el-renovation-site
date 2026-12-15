@@ -1,0 +1,10 @@
+# Sources brutes, captures et archives : hors dépôt
+_src/orig/
+_src/pick/
+_src/photos/
+_src/*.txt
+apercu/
+*.zip
+node_modules/
+.vercel/
+.DS_Store

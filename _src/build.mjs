@@ -9,7 +9,7 @@ const IM = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)),
 // Laissée vide, le bouton « Envoyer ma demande » ouvre WhatsApp avec la demande déjà rédigée.
 const FORM_ENDPOINT = process.env.FORM_ENDPOINT || '';
 const SITE = 'https://www.el-renovation-toiture-guadeloupe.fr';
-const TODAY = '2026-12-14';
+const TODAY = '2026-12-15';
 const BIZ = {
   name: 'EL Rénovation Toiture Guadeloupe',
   short: 'EL Rénovation Toiture',
@@ -42,12 +42,13 @@ function img(name, alt, { sizes = '(max-width: 820px) 100vw, 50vw', eager = fals
   return `<img src="/img/${name}-${mid[1]}.webp" srcset="${srcset}" sizes="${sizes}" width="${last[1]}" height="${last[2]}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}${cls ? ` class="${cls}"` : ''}>`;
 }
 const full = (name) => { const v = IM[name]; return `/img/${name}-${v[v.length - 1][1]}.webp`; };
-const ba = (k, altAv, altAp, { sweep = false, start = 50 } = {}) => `<div class="ba"${sweep ? ' data-sweep' : ''} style="--p:${start}%">
-  ${img('av-' + k, altAv, { sizes: '(max-width: 820px) 90vw, 30vw' })}
-  <div class="after">${img('ap-' + k, altAp, { sizes: '(max-width: 820px) 90vw, 30vw' })}</div>
-  <span class="lb l">Avant</span><span class="lb r">Après</span>
+// Avant / après : la couche de peinture recouvre la tôle quand on glisse ou quand on fait défiler.
+const ba = (k, altAv, altAp, { start = 50, sizes = '(max-width: 820px) 92vw, 40vw', scrub = false, eager = false } = {}) => `<div class="ba" data-ba${scrub ? ' data-scrub' : ''} style="--p:${start}%">
+  ${img('av-' + k, altAv, { sizes, eager })}
+  <div class="ba-after">${img('ap-' + k, altAp, { sizes, eager })}</div>
+  <span class="ba-tag ba-av" aria-hidden="true">Avant</span><span class="ba-tag ba-ap" aria-hidden="true">Après</span>
+  <span class="ba-edge" aria-hidden="true"><span class="ba-grip"></span></span>
   <input type="range" min="0" max="100" value="${start}" aria-label="Comparer avant et après : ${esc(altAp)}">
-  <span class="knob"></span>
 </div>`;
 
 /* ---------- data ---------- */
@@ -206,7 +207,7 @@ const FAQ_HOME = [
 ];
 
 /* ---------- layout ---------- */
-const NAV = [['/services/', 'Services'], ['/nos-travaux/', 'Réalisations'], ['/tarifs/', 'Tarifs'], ['/a-propos/', 'L\'entreprise'], ['/contact/', 'Devis']];
+const NAV = [['/services/', 'Services'], ['/nos-travaux/', 'Réalisations'], ['/tarifs/', 'Tarifs'], ['/a-propos/', 'L\'entreprise'], ['/zones-intervention/', 'Zones']];
 
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const BUSINESS = {
@@ -223,7 +224,11 @@ const WEBSITE = { '@type': 'WebSite', '@id': SITE + '/#site', url: SITE + '/', n
 const crumbsLd = (items) => ({ '@type': 'BreadcrumbList', itemListElement: items.map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + u })) });
 const faqLd = (qs, url) => ({ '@type': 'FAQPage', '@id': SITE + url + '#faq', mainEntity: qs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 
-function page({ path, title, desc, body, graph = [], ogImage = '/img/share.jpg', current = '' }) {
+// Le pictogramme du logo, redessiné en traits : le toit à nervures.
+const MARK = `<svg class="mark" viewBox="0 0 64 40" aria-hidden="true"><path d="M2 38 32 4l30 34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M38 11l14 16M43 7l14 16M48 3l13 15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+const BRAND = `<span class="brand-t">EL Rénovation<span>Toiture · Guadeloupe</span></span>`;
+
+function page({ path, title, desc, body, graph = [], ogImage = '/img/share.jpg', current = '', heroDark = false }) {
   const url = SITE + path;
   const navLinks = NAV.map(([h, t]) => `<a href="${h}"${current === h ? ' aria-current="page"' : ''}>${t}</a>`).join('');
   const html = `<!DOCTYPE html>
@@ -235,7 +240,7 @@ function page({ path, title, desc, body, graph = [], ogImage = '/img/share.jpg',
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${url}">
 <meta name="robots" content="index,follow,max-image-preview:large">
-<meta name="theme-color" content="#0a1a30">
+<meta name="theme-color" content="#e9eaea">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:site_name" content="${esc(BIZ.name)}">
@@ -249,45 +254,50 @@ function page({ path, title, desc, body, graph = [], ogImage = '/img/share.jpg',
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/apfel-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/site.css">
+<script>document.documentElement.classList.add('js')</script>
 ${ld({ '@context': 'https://schema.org', '@graph': [WEBSITE, BUSINESS, { '@type': 'WebPage', '@id': url + '#page', url, name: title, description: desc, isPartOf: { '@id': SITE + '/#site' }, about: { '@id': SITE + '/#entreprise' }, inLanguage: 'fr-FR', dateModified: TODAY }, ...graph] })}
 </head>
-<body>
+<body${heroDark ? ' class="on-dark"' : ''}>
 <a class="skip" href="#contenu">Aller au contenu</a>
-<header class="nav">
-  <div class="pill">
-    <a class="brand" href="/" aria-label="${esc(BIZ.short)}, accueil"><img src="/img/logo-256.webp" width="256" height="256" alt=""><span>EL Rénovation<small>TOITURE · GUADELOUPE</small></span></a>
-    <nav class="links" aria-label="Navigation principale">${navLinks}</nav>
-    <a class="btn sky call" href="tel:${BIZ.telIntl}" aria-label="Appeler le ${BIZ.tel}"><span class="t">${BIZ.tel}</span><span class="ic">${I.phone}</span></a>
-    <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Ouvrir le menu"><i></i><i></i></button>
+<header class="nav" data-nav>
+  <div class="nav-in">
+    <a class="brand" href="/" aria-label="${esc(BIZ.short)}, accueil">${MARK}${BRAND}</a>
+    <nav class="nav-links" aria-label="Navigation principale">${navLinks}</nav>
+    <div class="nav-act">
+      <a class="nav-tel" href="tel:${BIZ.telIntl}">${BIZ.tel}</a>
+      <a class="btn btn-s" href="/contact/">Devis gratuit</a>
+      <button class="burger" type="button" aria-expanded="false" aria-controls="menu"><span class="burger-t">Menu</span><span class="burger-i" aria-hidden="true"><i></i><i></i></span></button>
+    </div>
   </div>
 </header>
-<div class="menu" id="menu" inert>
-  <a href="/">Accueil</a>${NAV.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}
-  <div class="menu-foot">Devis et déplacement gratuits<br><a href="tel:${BIZ.telIntl}">${BIZ.tel}</a></div>
+<div class="menu" id="menu" role="dialog" aria-modal="true" aria-label="Menu" inert>
+  <nav class="menu-links" aria-label="Menu">
+    <a href="/">Accueil</a>${NAV.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}<a href="/contact/">Devis gratuit</a>
+  </nav>
+  <div class="menu-foot"><a href="tel:${BIZ.telIntl}">${BIZ.tel}</a><a href="${BIZ.wa}" rel="noopener">WhatsApp</a><span>${BIZ.street}, ${BIZ.city}</span></div>
 </div>
 <main id="contenu">
 ${body}
 </main>
 <footer class="foot">
-  <div class="wrap">
-    <div class="cols">
-      <div>
-        <a class="brand" href="/"><img src="/img/logo-256.webp" width="256" height="256" alt="" loading="lazy"><span>EL Rénovation<small>TOITURE · GUADELOUPE</small></span></a>
-        <address>${BIZ.street}, ${BIZ.city} ${BIZ.zip}, Guadeloupe<br><a href="tel:${BIZ.telIntl}">${BIZ.tel}</a><br><a href="mailto:${BIZ.email}">${BIZ.email}</a></address>
-      </div>
-      <div><h2>Services</h2><ul>${SERVICES.map((s) => `<li><a href="/services/${s.slug}/">${s.short}</a></li>`).join('')}</ul></div>
-      <div><h2>Entreprise</h2><ul><li><a href="/nos-travaux/">Réalisations</a></li><li><a href="/tarifs/">Tarifs</a></li><li><a href="/a-propos/">L'entreprise</a></li><li><a href="/zones-intervention/">Zones d'intervention</a></li><li><a href="/contact/">Demander un devis</a></li></ul></div>
-      <div><h2>Contact</h2><ul><li><a href="tel:${BIZ.telIntl}">Appeler</a></li><li><a href="${BIZ.wa}" rel="noopener">WhatsApp</a></li><li><a href="/contact/">Formulaire de devis</a></li></ul></div>
+  <div class="wrap foot-grid">
+    <div class="foot-id">
+      <p class="foot-lede">Peinture, étanchéité et réparation de toitures en tôle, partout en Guadeloupe.</p>
+      <address>${BIZ.street}<br>${BIZ.zip} ${BIZ.city}, Guadeloupe<br><a href="tel:${BIZ.telIntl}">${BIZ.tel}</a><br><a href="mailto:${BIZ.email}">${BIZ.email}</a></address>
     </div>
-    <div class="legal"><span>© 2026 ${esc(BIZ.name)}</span><a href="/mentions-legales/">Mentions légales et confidentialité</a></div>
+    <div><h2>Services</h2><ul>${SERVICES.map((s) => `<li><a href="/services/${s.slug}/">${s.short}</a></li>`).join('')}</ul></div>
+    <div><h2>Entreprise</h2><ul><li><a href="/nos-travaux/">Réalisations</a></li><li><a href="/tarifs/">Tarifs</a></li><li><a href="/a-propos/">L'entreprise</a></li><li><a href="/zones-intervention/">Zones d'intervention</a></li></ul></div>
+    <div><h2>Contact</h2><ul><li><a href="/contact/">Demander un devis</a></li><li><a href="tel:${BIZ.telIntl}">Appeler</a></li><li><a href="${BIZ.wa}" rel="noopener">WhatsApp</a></li></ul></div>
   </div>
+  <div class="wrap foot-legal"><span>© 2026 ${esc(BIZ.name)}</span><a href="/mentions-legales/">Mentions légales et confidentialité</a></div>
+  <p class="foot-word" aria-hidden="true" data-w="EL Rénovation"></p>
 </footer>
 <nav class="bar" aria-label="Contact rapide">
-  <a href="tel:${BIZ.telIntl}">${I.phone}Appeler</a>
-  <a href="${BIZ.wa}" rel="noopener">${I.wa}WhatsApp</a>
-  <a class="q" href="/contact/">${I.doc}Devis gratuit</a>
+  <a class="bar-tel" href="tel:${BIZ.telIntl}" aria-label="Appeler le ${BIZ.tel}">${I.phone}</a>
+  <a class="bar-wa" href="${BIZ.wa}" rel="noopener" aria-label="Écrire sur WhatsApp">${I.wa}</a>
+  <a class="bar-q" href="/contact/">Devis gratuit</a>
 </nav>
 <script src="/js/site.js" defer></script>
 </body>
@@ -295,150 +305,137 @@ ${body}
 `;
   const out = join(ROOT, path, path.endsWith('.html') ? '' : 'index.html');
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, html);
+  writeFileSync(out, frType(html));
   return path;
 }
 
-const btn = (href, text, cls = '', icon = I.arrow) => `<a class="btn ${cls}" href="${href}"><span class="t">${text}</span><span class="ic">${icon}</span></a>`;
+
+/* typographie française : espace fine insécable avant ? ! : ; dans le texte visible */
+const frType = (html) => html.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>)/).map((part, i) =>
+  i % 2 ? part : part.replace(/>([^<]+)</g, (m, t) => '>' + t.replace(/ ([?!:;])/g, '\u00A0$1') + '<')).join('');
+
+/* ---------- blocks ---------- */
+const btn = (href, text, cls = '') => `<a class="btn ${cls}" href="${href}">${text}<span class="btn-i" aria-hidden="true">${I.right}</span></a>`;
 const crumbs = (items) => `<ol class="crumbs">${items.map(([n, u], i) => i < items.length - 1 ? `<li><a href="${u}">${n}</a></li>` : `<li aria-current="page">${n}</li>`).join('')}</ol>`;
-const faqBlock = (qs) => `<div class="faq">${qs.map(([q, a]) => `<details><summary>${esc(q)}</summary><div class="a"><p>${esc(a)}</p></div></details>`).join('')}</div>`;
-const closeBand = (h = 'Un toit à refaire, une fuite à trouver ?') => `<section class="sec close" aria-labelledby="close-h">
-  <div class="wrap grid2">
-    <div><h2 id="close-h" class="rv">${h}</h2><p class="lede" style="margin-top:20px">Le déplacement et le devis sont gratuits, partout en Guadeloupe. Envoyez quelques photos du toit, nous vous rappelons.</p></div>
-    <div><a class="tel" href="tel:${BIZ.telIntl}">${BIZ.tel}</a><div class="actions">${btn('/contact/', 'Demander un devis', 'light')}${btn(BIZ.wa, 'WhatsApp', 'ghost', I.wa)}</div></div>
+const faqBlock = (qs) => `<div class="faq">${qs.map(([q, a]) => `<details><summary>${esc(q)}<span class="faq-i" aria-hidden="true"></span></summary><p>${esc(a)}</p></details>`).join('')}</div>`;
+const sh = (id, title, sub = '') => `<div class="sh"><h2 id="${id}" data-rv>${title}</h2>${sub ? `<p class="sh-sub">${sub}</p>` : ''}</div>`;
+
+const closeBand = (h = 'Un toit à refaire, une fuite à trouver ?') => `<section class="close" aria-labelledby="close-h">
+  <div class="wrap close-grid">
+    <h2 id="close-h" data-rv>${h}</h2>
+    <div class="close-side">
+      <p>Le déplacement et le devis sont gratuits, partout en Guadeloupe. Envoyez quelques photos du toit, nous vous rappelons.</p>
+      <a class="close-tel" href="tel:${BIZ.telIntl}">${BIZ.tel}</a>
+      <div class="acts">${btn('/contact/', 'Demander un devis', 'btn-w')}<a class="btn btn-line-w" href="${BIZ.wa}" rel="noopener">WhatsApp</a></div>
+    </div>
   </div>
 </section>`;
-const svcCard = (s, cls = '') => `<a class="svc ${cls}" href="/services/${s.slug}/"><div class="bz"><div class="core">
-  <div class="ph">${img(s.card, s.cardAlt, { sizes: cls === 'big' ? '(max-width: 1060px) 100vw, 66vw' : '(max-width: 640px) 100vw, (max-width: 1060px) 50vw, 33vw' })}</div>
-  <div class="tx"><h3>${s.name}</h3><p>${s.blurb}</p><div class="price"><span>${s.price ? `Dès <em>${s.price} €/m²</em>` : 'Sur devis'}</span><span class="arrow">${I.arrow}</span></div></div>
-</div></div></a>`;
 
-/* ---------- house svg for the colour picker ---------- */
-const HOUSE = `<svg class="house" viewBox="0 0 600 460" role="img" aria-label="Maison créole dont la toiture prend la couleur choisie">
-  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6f7"/><stop offset="1" stop-color="#eef5fa"/></linearGradient>
-  <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset="1" stop-color="#000" stop-opacity=".08"/></linearGradient></defs>
-  <rect width="600" height="460" rx="28" fill="url(#sky)"/>
-  <ellipse cx="300" cy="420" rx="270" ry="26" fill="#9cc48a"/>
-  <path d="M40 420c20-60 60-90 70-150 10 60 40 90 60 150z" fill="#6f9e5c"/>
-  <rect x="120" y="240" width="360" height="170" fill="#f3e6cf"/>
-  <rect x="120" y="240" width="360" height="14" fill="#e3d2b4"/>
-  <g fill="#fff" stroke="#c9b28c" stroke-width="2"><rect x="150" y="285" width="54" height="78" rx="3"/><rect x="396" y="285" width="54" height="78" rx="3"/><rect x="270" y="290" width="60" height="120" rx="3"/></g>
-  <g stroke="#b9a07a" stroke-width="2"><path d="M150 324h54M177 285v78M396 324h54M423 285v78"/></g>
-  <rect x="96" y="398" width="408" height="14" fill="#d8c3a0"/>
-  <g fill="#fff"><rect x="112" y="252" width="8" height="150"/><rect x="480" y="252" width="8" height="150"/></g>
-  <path class="roof" d="M300 72 520 248H80Z" fill="#b5281f"/>
-  <path d="M300 72 520 248H300Z" fill="url(#shade)"/>
-  <path class="roof" d="M80 248h440l-14 14H94Z" fill="#b5281f"/>
-  <path d="M80 248h440l-14 14H94Z" fill="#000" opacity=".25"/>
-  <g stroke="#000" stroke-opacity=".12" stroke-width="2">${Array.from({ length: 13 }, (_, i) => { const x = 104 + i * 32; const top = 72 + Math.abs(300 - x) * 176 / 220; return `<path d="M${x} 248 ${300 + (x - 300) * 0.04} ${Math.max(80, top)}"/>`; }).join('')}</g>
-  <path d="M300 70 300 74" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
-  <g fill="#fff" opacity=".9">${Array.from({ length: 18 }, (_, i) => `<path d="M${98 + i * 23} 262v8l5 5 5-5v-8z"/>`).join('')}</g>
-</svg>`;
-const COLOURS = [['Rouge vif', '#b5281f'], ['Rouge tuile', '#8e3b2b'], ['Vert', '#2f6b45'], ['Vert clair', '#58a35a'], ['Bleu', '#2a5d8f'], ['Gris anthracite', '#3b4148'], ['Blanc', '#e8eae7'], ['Sable', '#c9b48a']];
+// Index des services : une ligne par métier, la photo apparaît dans la ligne au survol.
+const svcIndex = (list, { compact = false } = {}) => `<ol class="index${compact ? ' index-c' : ''}">${list.map((s) => `<li><a class="row" href="/services/${s.slug}/">
+  <span class="row-n">${String(SERVICES.indexOf(s) + 1).padStart(2, '0')}</span>
+  <span class="row-t">${s.name}</span>
+  <span class="row-d">${s.blurb}</span>
+  <span class="row-p">${s.price ? `Dès ${s.price} €/m²` : 'Sur devis'}</span>
+  <span class="row-ph">${img(s.card, s.cardAlt, { sizes: '(max-width: 820px) 96px, 220px' })}</span>
+</a></li>`).join('')}</ol>`;
+
+const steps = (list) => `<ol class="steps">${list.map(([t, d, im, alt], i) => `<li class="step">
+  <div class="step-ph">${img(im, alt, { sizes: '(max-width: 820px) 92vw, 30vw' })}</div>
+  <div class="step-tx"><span class="step-n">${String(i + 1).padStart(2, '0')}</span><h3>${t}</h3><p>${d}</p></div>
+</li>`).join('')}</ol>`;
+
+const phero = ({ crumb, h1, lede, photo, alt, actions = '', facts = '' }) => `<section class="phero" aria-labelledby="h1">
+  <div class="wrap phero-grid">
+    <div class="phero-tx">
+      ${crumbs(crumb)}
+      <h1 id="h1" data-in>${h1}</h1>
+      <p class="lede" data-in="2">${lede}</p>
+      ${actions ? `<div class="acts" data-in="3">${actions}</div>` : ''}
+      ${facts ? `<ul class="facts" data-in="3">${facts}</ul>` : ''}
+    </div>
+    ${photo ? `<div class="phero-ph" data-coat>${img(photo, alt, { eager: true, sizes: '(max-width: 640px) 88vw, (max-width: 1060px) 92vw, 36vw' })}</div>` : ''}
+  </div>
+</section>`;
 
 /* ================= PAGES ================= */
 const pages = [];
+const PAIRS = [['rouge', 'Peinture', 'Toiture en tôle rouillée avant peinture', 'La même toiture repeinte en rouge'], ['gris', 'Rénovation', 'Toiture en tôle grise rouillée avant travaux', 'La même toiture rénovée'], ['maison-verte', 'Toit et façade', 'Maison avant travaux, toiture et murs ternes', 'La même maison avec une toiture repeinte en vert']];
 
 /* HOME */
 pages.push(page({
-  path: '/', current: '/',
+  path: '/', current: '/', heroDark: true,
   title: 'Couvreur en Guadeloupe : peinture et étanchéité de toiture',
   desc: 'Couvreur au Gosier, EL Rénovation Toiture repeint, étanche et répare les toits en tôle dans toute la Guadeloupe. Peinture dès 29 €/m². Devis gratuit.',
   graph: [faqLd(FAQ_HOME, '/'), crumbsLd([['Accueil', '/']])],
   body: `
-<section class="hero full" aria-labelledby="h1">
-  <div class="bg">${img('hero-toit-rouge', 'Toiture en tôle repeinte en rouge sur une maison du Gosier, au milieu de la végétation', { sizes: '100vw' })}</div>
-  <div class="wrap">
-    <p class="tag" data-enter>Couvreur au Gosier · toute la Guadeloupe</p>
-    <h1 id="h1" data-enter="2">Couvreur en Guadeloupe, spécialiste de la toiture en tôle</h1>
-    <p class="lede" data-enter="3">Peinture, étanchéité, réparation de fuites, remplacement de tôles et nettoyage. Nous intervenons chez les particuliers de Grande-Terre et de Basse-Terre.</p>
-    <div class="hero-foot" data-enter="4">
-      <ul class="facts">
-        <li>${I.check}Devis et déplacement gratuits</li>
-        <li>${I.check}Peinture de toiture dès 29 €/m²</li>
-      </ul>
-      <div class="actions">${btn('/contact/', 'Demander un devis', 'sky')}${btn('tel:' + BIZ.telIntl, 'Appeler le ' + BIZ.tel, 'ghost', I.phone)}</div>
+<section class="hero" aria-labelledby="h1">
+  <div class="hero-ph" data-coat>${img('hero-toit-rouge', 'Toiture en tôle repeinte en rouge sur une maison du Gosier, au milieu de la végétation', { sizes: '100vw' })}</div>
+  <div class="wrap hero-in">
+    <h1 id="h1" data-in>Couvreur en Guadeloupe, spécialiste de la toiture en tôle</h1>
+    <div class="hero-side" data-in="2">
+      <p>Peinture, étanchéité, réparation de fuites, remplacement de tôles et nettoyage, chez les particuliers de Grande-Terre et de Basse-Terre.</p>
+      <div class="acts">${btn('/contact/', 'Devis gratuit', 'btn-w')}<a class="btn btn-line-w" href="tel:${BIZ.telIntl}">${BIZ.tel}</a></div>
     </div>
+    <ul class="hero-meta" data-in="3"><li>Le Gosier, Guadeloupe</li><li>Peinture de toiture dès 29 €/m²</li><li>Devis et déplacement gratuits</li></ul>
+  </div>
+</section>
+
+<section class="sec intro" aria-label="L'entreprise en bref">
+  <div class="wrap">
+    <p class="statement" data-rv>Une tôle rouillée n'est pas forcément à changer. Nous la nettoyons, traitons la rouille, vérifions chaque fixation et la repeignons en couches croisées. Le même soin vaut pour les terrasses, les chéneaux et les façades.</p>
+    <dl class="figures">
+      <div><dt>Peinture de toiture tôle</dt><dd>29 €<small>/m²</small></dd></div>
+      <div><dt>Rénovation de toiture tôle</dt><dd>40 €<small>/m²</small></dd></div>
+      <div><dt>Déplacement et devis</dt><dd>0 €</dd></div>
+      <div><dt>Communes desservies</dt><dd>${TOWNS.length}</dd></div>
+    </dl>
   </div>
 </section>
 
 <section class="sec" aria-labelledby="svc-h">
   <div class="wrap">
-    <div class="head"><h2 id="svc-h" class="rv">Cinq métiers, un seul interlocuteur pour votre toit</h2><p class="lede">De la tôle rouillée à la terrasse qui fuit, chaque chantier est suivi par la même équipe, du devis à la dernière couche.</p></div>
-    <div class="bento">
-      ${svcCard(SERVICES[0], 'big')}
-      ${svcCard(SERVICES[1])}
-      ${svcCard(SERVICES[2])}
-      ${svcCard(SERVICES[3], 'wide')}
-      ${svcCard(SERVICES[4], 'wide')}
-    </div>
+    ${sh('svc-h', 'Nos services', 'Cinq métiers de la toiture, une seule équipe du devis à la dernière couche.')}
+    ${svcIndex(SERVICES)}
   </div>
 </section>
 
-<section class="sec dark" aria-labelledby="ba-h">
-  <div class="wrap showcase">
-    <div>
-      <h2 id="ba-h" class="rv">Faites glisser pour voir le travail</h2>
-      <p class="lede" style="margin-top:22px">Des photos prises sur nos chantiers, avant et après. Tirez le curseur au milieu de chaque image.</p>
-      <div class="actions">${btn('/nos-travaux/', 'Voir toutes les réalisations', 'light')}</div>
+<section class="sec ink coat-sec" aria-labelledby="ba-h">
+  <div class="wrap coat-grid">
+    <div class="coat-tx">
+      <h2 id="ba-h" data-rv>La couche qui change tout</h2>
+      <p>Faites glisser la ligne sur la photo : à gauche la toiture à notre arrivée, à droite la même toiture le jour où nous repartons. Photos prises sur nos chantiers.</p>
+      <div class="pairs" role="group" aria-label="Choisir un chantier">${PAIRS.map(([k, n], i) => `<button type="button" data-pair="${k}" aria-pressed="${i === 0}">${n}</button>`).join('')}</div>
+      ${btn('/nos-travaux/', 'Toutes les réalisations', 'btn-line-w')}
     </div>
-    <div class="pairs">
-      <div class="bz">${ba('rouge', 'Toiture en tôle rouillée avant peinture', 'La même toiture repeinte en rouge', { sweep: true, start: 92 })}</div>
-      <div class="bz">${ba('vert', 'Toiture en tôle grise et terne avant travaux', 'La même toiture repeinte en vert vif')}</div>
-    </div>
+    <div class="coat-stage">${PAIRS.map(([k, , a, b], i) => `<div class="coat-pair" data-pair-panel="${k}"${i ? ' hidden' : ''}>${ba(k, a, b, { scrub: i === 0, start: i === 0 ? 50 : 50 })}</div>`).join('')}</div>
   </div>
 </section>
 
-<section class="sec" id="couleurs" aria-labelledby="col-h">
-  <div class="wrap colours">
-    <div class="bz"><div class="core" style="padding:clamp(12px,2vw,22px);background:#fff">${HOUSE}</div></div>
-    <div>
-      <h2 id="col-h" class="rv">Choisissez la couleur de votre futur toit</h2>
-      <p class="lede" style="margin-top:22px">La peinture ou la résine est appliquée en plusieurs couches croisées au pistolet Airless. Elle protège la tôle de la rouille et des UV, et change l'allure de toute la maison.</p>
-      <ul class="sw" aria-label="Couleurs de toiture">${COLOURS.map(([n, c], i) => `<li><button type="button" style="--c:${c}" data-c="${c}" data-n="${n}" aria-pressed="${i === 0}" aria-label="${n}"></button></li>`).join('')}</ul>
-      <p class="swname" aria-live="polite">Rouge vif</p>
-      <div class="actions"><a class="btn" id="cta-couleur" href="/contact/?service=peinture&amp;couleur=Rouge%20vif"><span class="t">Devis pour cette couleur</span><span class="ic">${I.arrow}</span></a></div>
-      <p class="muted" style="margin-top:18px;font-size:.92rem">Couleurs indicatives : le nuancier réel vous est présenté lors de la visite.</p>
-    </div>
-  </div>
-</section>
-
-<section class="sec dark" aria-labelledby="m-h">
+<section class="sec method" aria-labelledby="m-h">
   <div class="wrap">
-    <div class="head"><h2 id="m-h" class="rv">Comment nous repeignons une toiture en tôle</h2><p class="lede">Quatre étapes, toujours dans cet ordre. La peinture ne tient que si ce qui est dessous est propre, sain et bien fixé.</p></div>
-    <ol class="steps">${SERVICES[0].steps.map(([t, d, im, alt]) => `<li><div class="bz"><div class="core"><div class="ph">${img(im, alt, { sizes: '(max-width: 640px) 100vw, (max-width: 1060px) 50vw, 25vw' })}</div><div class="tx"><h3>${t}</h3><p>${d}</p></div></div></div></li>`).join('')}</ol>
+    ${sh('m-h', 'Repeindre une tôle, en quatre passes', 'Toujours dans cet ordre : la peinture ne tient que si ce qui est dessous est propre, sain et bien fixé.')}
+    ${steps(SERVICES[0].steps)}
   </div>
 </section>
 
-<section class="band-photo" aria-label="Chantier en Guadeloupe">
-  ${img('bandeau-vue-mer', 'Faîtage de toiture en tôle blanche refait, face à la mer', { sizes: '100vw' })}
-  <div class="wrap"><blockquote>Devis et déplacement gratuits, de Deshaies à Saint-François.</blockquote></div>
-</section>
+<figure class="band" aria-label="Chantier face à la mer">${img('bandeau-vue-mer', 'Faîtage de toiture en tôle blanche refait, face à la mer', { sizes: '100vw' })}</figure>
 
 <section class="sec" aria-labelledby="z-h">
-  <div class="wrap zone">
-    <div>
-      <h2 id="z-h" class="rv">Basés au Gosier, sur les toits de toute la Guadeloupe</h2>
-      <p class="lede" style="margin-top:22px">Grande-Terre et Basse-Terre, du bord de mer aux hauteurs. Le camion part du Gosier.</p>
-      <div class="actions">${btn('/zones-intervention/', 'Zones d\'intervention')}</div>
+  <div class="wrap zones">
+    <div class="zones-h">
+      <h2 id="z-h" data-rv>De Deshaies à Saint-François</h2>
+      <p>Installés rue de l'Océanie, au Gosier, nous intervenons dans toute la Guadeloupe continentale. Le déplacement est gratuit.</p>
+      ${btn('/zones-intervention/', 'Zones d\'intervention', 'btn-line')}
     </div>
-    <ul class="towns" aria-label="Communes desservies">${TOWNS.map((t) => `<li${t === 'Le Gosier' ? ' class="home"' : ''}>${t}</li>`).join('')}</ul>
+    <div class="zones-l"><h3>Grande-Terre</h3><ul>${TOWNS_GT.map((t) => `<li${t === 'Le Gosier' ? ' class="base"' : ''}>${t}</li>`).join('')}</ul></div>
+    <div class="zones-l"><h3>Basse-Terre</h3><ul>${TOWNS_BT.map((t) => `<li>${t}</li>`).join('')}</ul></div>
   </div>
 </section>
 
-<section class="sec mist" aria-labelledby="p-h">
-  <div class="wrap">
-    <div class="head"><h2 id="p-h" class="rv">Des prix de départ affichés</h2><p class="lede">Le prix exact se fixe après la visite, gratuite. Il dépend de l'état de la toiture et de l'accès.</p></div>
-    <ul class="prices">
-      ${[['Peinture de toiture tôle', 29, '/services/peinture-toiture-tole/'], ['Rénovation de toiture tôle', 40, '/services/remplacement-toles-toiture/'], ['Pose de toiture tôle neuve', 99, '/services/remplacement-toles-toiture/']].map(([n, p, u]) => `<li><div class="bz" style="height:100%"><div class="core"><span class="from">À partir de</span><span class="amt">${p} €<small>/m²</small></span><p>${n}</p><a class="link" href="${u}">En savoir plus</a></div></div></li>`).join('')}
-      <li><div class="bz" style="height:100%"><div class="core"><span class="from">Sur devis</span><span class="amt" style="font-size:clamp(1.6rem,2.6vw,2rem)">Étanchéité, fuites, nettoyage</span><p>Chiffrés après avoir vu la toiture.</p><a class="link" href="/tarifs/">Tous les tarifs</a></div></div></li>
-    </ul>
-  </div>
-</section>
-
-<section class="sec" aria-labelledby="f-h">
-  <div class="wrap">
-    <div class="head"><h2 id="f-h" class="rv">Questions fréquentes</h2></div>
+<section class="sec tone" aria-labelledby="f-h">
+  <div class="wrap faq-grid">
+    <div><h2 id="f-h" data-rv>Questions fréquentes</h2><p class="sh-sub">Une autre question ? Appelez le <a href="tel:${BIZ.telIntl}">${BIZ.tel}</a>.</p></div>
     ${faqBlock(FAQ_HOME)}
   </div>
 </section>
@@ -452,13 +449,11 @@ pages.push(page({
   desc: 'Peinture de toiture tôle, étanchéité, réparation de fuites, remplacement de tôles, nettoyage de toiture et façade : tous nos services de couvreur en Guadeloupe.',
   graph: [crumbsLd([['Accueil', '/'], ['Services', '/services/']]), { '@type': 'ItemList', itemListElement: SERVICES.map((s, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/services/${s.slug}/`, name: s.name })) }],
   body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ['Services', '/services/']])}<h1 id="h1" data-enter>Nos services de couvreur en Guadeloupe</h1><p class="lede" data-enter="2">Toitures en tôle, toitures-terrasses, chéneaux, tuiles et façades. Chaque service a sa page, avec la méthode, les photos de chantiers et le prix de départ.</p></div>
-  <div class="bz photo" data-enter="3"><div class="core">${img('camion-el-renovation', 'Camion floqué EL Rénovation Toiture devant un chantier', { eager: true })}</div></div>
+${phero({ crumb: [['Accueil', '/'], ['Services', '/services/']], h1: 'Nos services de couvreur en Guadeloupe', lede: 'Toitures en tôle, toitures-terrasses, chéneaux, tuiles et façades. Chaque service a sa page, avec la méthode, les photos de chantiers et le prix de départ.', photo: 'camion-el-renovation', alt: 'Camion floqué EL Rénovation Toiture devant un chantier' })}
+<section class="sec" aria-labelledby="liste-h"><div class="wrap">
+  ${sh('liste-h', 'Cinq métiers, un seul couvreur')}
+  ${svcIndex(SERVICES)}
 </div></section>
-<section class="sec" aria-labelledby="liste-h"><div class="wrap"><h2 id="liste-h" class="rv" style="margin-bottom:clamp(28px,4vw,48px)">Cinq métiers, un seul couvreur</h2><div class="bento">
-  ${svcCard(SERVICES[0], 'big')}${svcCard(SERVICES[1])}${svcCard(SERVICES[2])}${svcCard(SERVICES[3], 'wide')}${svcCard(SERVICES[4], 'wide')}
-</div></div></section>
 ${closeBand()}`,
 }));
 
@@ -475,42 +470,38 @@ for (const s of SERVICES) {
       faqLd(s.faq, url),
     ],
     body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ['Services', '/services/'], [s.short, url]])}<h1 id="h1" data-enter>${s.h1}</h1><p class="lede" data-enter="2">${s.lede}</p>
-  <div class="actions" data-enter="3">${btn(`/contact/?service=${s.key}`, 'Demander un devis', 'sky')}${btn('tel:' + BIZ.telIntl, BIZ.tel, 'ghost', I.phone)}</div>
-  <ul class="facts" data-enter="4"><li>${I.check}${s.price ? `Dès ${s.price} €/m²` : 'Prix sur devis'}</li><li>${I.check}Devis et déplacement gratuits</li></ul></div>
-  <div class="bz photo" data-enter="3"><div class="core">${img(s.photo, s.photoAlt, { eager: true })}</div></div>
-</div></section>
+${phero({ crumb: [['Accueil', '/'], ['Services', '/services/'], [s.short, url]], h1: s.h1, lede: s.lede, photo: s.photo, alt: s.photoAlt,
+  actions: `${btn(`/contact/?service=${s.key}`, 'Demander un devis')}<a class="btn btn-line" href="tel:${BIZ.telIntl}">${BIZ.tel}</a>`,
+  facts: `<li>${s.price ? `Dès ${s.price} €/m²` : 'Prix sur devis'}</li><li>Devis et déplacement gratuits</li>` })}
 
 <section class="sec" aria-labelledby="st-h"><div class="wrap">
-  <div class="head"><h2 id="st-h" class="rv">Le déroulé du chantier</h2></div>
-  <ol class="steps">${s.steps.map(([t, d, im, alt]) => `<li><div class="bz"><div class="core"><div class="ph">${img(im, alt, { sizes: '(max-width: 640px) 100vw, (max-width: 1060px) 50vw, 25vw' })}</div><div class="tx"><h3>${t}</h3><p class="muted">${d}</p></div></div></div></li>`).join('')}</ol>
+  ${sh('st-h', 'Le déroulé du chantier')}
+  ${steps(s.steps)}
 </div></section>
 
-<section class="sec mist" aria-labelledby="b-h"><div class="wrap split${s.pair ? '' : ' rev'}">
+<section class="sec tone" aria-labelledby="b-h"><div class="wrap prose-grid">
   <div class="prose">
-    <h2 id="b-h" class="rv" style="margin-top:0">${s.body[0][0]}</h2><p>${s.body[0][1]}</p>
+    <h2 id="b-h" data-rv>${s.body[0][0]}</h2><p>${s.body[0][1]}</p>
     ${s.body.slice(1).map(([h, t]) => `<h3>${h}</h3><p>${t}</p>`).join('')}
   </div>
-  ${s.pair ? `<div class="bz">${ba(s.pair, 'Avant travaux', 'Après travaux : ' + s.short.toLowerCase())}</div>` : `<div class="bz photo"><div class="core">${img(s.gallery[0], s.cardAlt)}</div></div>`}
+  <div class="prose-media">${s.pair ? ba(s.pair, 'Avant travaux', 'Après travaux : ' + s.short.toLowerCase(), { scrub: true }) : `<div class="frame">${img(s.gallery[0], s.cardAlt, { sizes: '(max-width: 820px) 92vw, 40vw' })}</div>`}</div>
 </div></section>
 
-<section class="sec" aria-labelledby="g-h"><div class="wrap" data-rail>
-  <div class="head"><h2 id="g-h" class="rv">Chantiers réalisés</h2></div>
-  <div class="rail" tabindex="0" aria-label="Photos de chantiers, faites défiler">
-    ${s.gallery.map((g) => `<div class="bz"><div class="core" style="aspect-ratio:3/4">${img(g, galleryAlt(g), { sizes: '(max-width: 820px) 78vw, 30vw', cls: 'cover' })}</div></div>`).join('')}
-  </div>
-  <div class="rail-ctl"><button type="button" data-prev aria-label="Photos précédentes">${I.left}</button><button type="button" data-next aria-label="Photos suivantes">${I.right}</button></div>
+<section class="sec" aria-labelledby="g-h"><div class="wrap">
+  ${sh('g-h', 'Chantiers réalisés')}
+  <ul class="strip" aria-label="Photos de chantiers">
+    ${s.gallery.map((g) => `<li>${img(g, galleryAlt(g), { sizes: '(max-width: 820px) 72vw, 22vw' })}</li>`).join('')}
+  </ul>
 </div></section>
 
-<section class="sec mist" aria-labelledby="fq-h"><div class="wrap">
-  <div class="head"><h2 id="fq-h" class="rv">Vos questions sur ${s.short.toLowerCase()}</h2></div>
+<section class="sec tone" aria-labelledby="fq-h"><div class="wrap faq-grid">
+  <div><h2 id="fq-h" data-rv>Vos questions sur ${s.short.toLowerCase()}</h2></div>
   ${faqBlock(s.faq)}
 </div></section>
 
-<section class="sec tight" aria-labelledby="o-h"><div class="wrap">
-  <div class="head"><h2 id="o-h">Nos autres services</h2></div>
-  <div class="bento">${others.map((o) => svcCard(o, 'wide')).join('')}</div>
+<section class="sec" aria-labelledby="o-h"><div class="wrap">
+  ${sh('o-h', 'Nos autres services')}
+  ${svcIndex(others, { compact: true })}
 </div></section>
 ${closeBand()}`,
   }));
@@ -521,7 +512,7 @@ function galleryAlt(g) {
   return A[g] || 'Chantier de toiture en Guadeloupe';
 }
 
-/* REALISATIONS (keeps the old /nos-travaux/ URL) */
+/* REALISATIONS (garde l'ancienne URL /nos-travaux/) */
 const GAL = [
   ['toit-rouge-maison', 'peinture'], ['peinture-verte', 'peinture'], ['rouille-blanc-avant-apres', 'peinture'], ['peinture-rose', 'peinture'], ['peinture-airless', 'peinture'], ['faitage-bleu', 'peinture'], ['peinture-bleue', 'peinture'], ['rouille-vers-blanc', 'peinture'],
   ['etancheite-terrasse', 'etancheite'], ['membrane-bitume', 'etancheite'], ['cheneau-etancheite', 'etancheite'], ['membrane-toit-vert', 'etancheite'], ['cheneau-resine', 'etancheite'], ['verriere-toiture', 'etancheite'],
@@ -529,28 +520,30 @@ const GAL = [
   ['pose-toles-rouges', 'toles'], ['remplacement-toles', 'toles'], ['toit-rouge-collines', 'toles'], ['toit-rouge-couvreur', 'toles'], ['pose-chantier', 'toles'], ['inspection-toiture', 'toles'],
   ['tuiles-nettoyees', 'nettoyage'], ['nettoyage-toit', 'nettoyage'], ['nettoyage-haute-pression', 'nettoyage'], ['nettoyage-facade', 'nettoyage'], ['maison-facade-avant-apres', 'nettoyage'], ['facade-avant', 'nettoyage'],
 ];
+const CATS = [['tout', 'Tout'], ['peinture', 'Peinture'], ['etancheite', 'Étanchéité'], ['reparation', 'Fuites'], ['toles', 'Tôles'], ['nettoyage', 'Nettoyage']];
 pages.push(page({
   path: '/nos-travaux/', current: '/nos-travaux/',
   title: 'Réalisations : toitures refaites en Guadeloupe | EL Rénovation',
   desc: 'Photos avant et après de nos chantiers en Guadeloupe : toitures en tôle repeintes, étanchéité de terrasses, fuites réparées, tôles remplacées, façades nettoyées.',
   graph: [crumbsLd([['Accueil', '/'], ['Réalisations', '/nos-travaux/']]), { '@type': 'ImageGallery', name: 'Réalisations EL Rénovation Toiture', image: GAL.map(([g]) => ({ '@type': 'ImageObject', contentUrl: SITE + full(g), caption: galleryAlt(g) })) }],
   body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ['Réalisations', '/nos-travaux/']])}<h1 id="h1" data-enter>Nos chantiers de toiture en Guadeloupe</h1><p class="lede" data-enter="2">Toutes les photos viennent de nos chantiers. Filtrez par type de travaux, touchez une photo pour l'agrandir.</p></div>
-  <div class="bz" data-enter="3">${ba('maison-verte', 'Maison avant travaux, toiture et murs ternes', 'La même maison avec une toiture repeinte en vert', { sweep: true, start: 90 })}</div>
+<section class="phero phero-solo" aria-labelledby="h1"><div class="wrap">
+  ${crumbs([['Accueil', '/'], ['Réalisations', '/nos-travaux/']])}
+  <h1 id="h1" data-in>Nos chantiers de toiture en Guadeloupe</h1>
+  <p class="lede" data-in="2">${GAL.length} photos, toutes prises sur nos chantiers. Filtrez par métier, touchez une photo pour l'agrandir.</p>
 </div></section>
-<section class="sec"><div class="wrap">
+<section class="sec sec-top0"><div class="wrap">
   <div class="filters" role="group" aria-label="Filtrer les réalisations">
-    ${[['tout', 'Tout'], ['peinture', 'Peinture'], ['etancheite', 'Étanchéité'], ['reparation', 'Fuites et réparations'], ['toles', 'Tôles et réfection'], ['nettoyage', 'Nettoyage']].map(([k, n], i) => `<button type="button" data-f="${k}" aria-pressed="${i === 0}">${n}</button>`).join('')}
+    ${CATS.map(([k, n], i) => `<button type="button" data-f="${k}" aria-pressed="${i === 0}">${n}<span>${k === 'tout' ? GAL.length : GAL.filter(([, c]) => c === k).length}</span></button>`).join('')}
   </div>
-  <div class="grid" id="galerie">
-    ${GAL.map(([g, c]) => `<figure data-cat="${c}"><button type="button" data-full="${full(g)}" aria-label="Agrandir : ${esc(galleryAlt(g))}">${img(g, galleryAlt(g), { sizes: '(max-width: 640px) 100vw, (max-width: 1060px) 50vw, 25vw' })}</button></figure>`).join('')}
-  </div>
-  <dialog class="lb" id="lightbox" aria-label="Photo agrandie"><form method="dialog"><button class="x" aria-label="Fermer">×</button></form><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></dialog>
+  <ul class="gallery" id="galerie">
+    ${GAL.map(([g, c]) => `<li data-cat="${c}"><button type="button" data-full="${full(g)}" aria-label="Agrandir : ${esc(galleryAlt(g))}">${img(g, galleryAlt(g), { sizes: '(max-width: 640px) 50vw, (max-width: 1060px) 33vw, 25vw' })}</button></li>`).join('')}
+  </ul>
+  <dialog class="lb" id="lightbox" aria-label="Photo agrandie"><form method="dialog"><button class="lb-x">Fermer</button></form><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></dialog>
 </div></section>
-<section class="sec dark" aria-labelledby="p2-h"><div class="wrap showcase">
-  <div><h2 id="p2-h" class="rv">Avant, après</h2><p class="lede" style="margin-top:22px">Faites glisser le curseur au milieu de chaque photo.</p></div>
-  <div class="pairs"><div class="bz">${ba('gris', 'Toiture en tôle grise rouillée avant travaux', 'La même toiture rénovée')}</div><div class="bz">${ba('faitage', 'Faîtage abîmé avant réparation', 'Faîtage refait')}</div></div>
+<section class="sec ink" aria-labelledby="p2-h"><div class="wrap coat-grid">
+  <div class="coat-tx"><h2 id="p2-h" data-rv>Avant, après</h2><p>Faites glisser la ligne sur chaque photo.</p></div>
+  <div class="duo">${ba('faitage', 'Faîtage abîmé avant réparation', 'Faîtage refait', { scrub: true })}${ba('mur', 'Mur de façade sale avant nettoyage', 'Le même mur après nettoyage')}</div>
 </div></section>
 ${closeBand('Votre toiture peut être la prochaine')}`,
 }));
@@ -561,23 +554,21 @@ const FAQ_PRIX = [
   ['Le déplacement est-il facturé ?', 'Non, le déplacement et le devis sont gratuits partout en Guadeloupe.'],
   ['Comment obtenir un prix pour ma toiture ?', 'Remplissez le formulaire de devis avec la surface approximative et quelques photos, ou appelez le 0690 06 99 53. Nous convenons ensuite d\'une visite.'],
 ];
+const PRICES = [['Peinture de toiture tôle', '29', 'Nettoyage, traitement antirouille, tire-fonds vérifiés, couches croisées au pistolet Airless.', '/services/peinture-toiture-tole/'], ['Rénovation de toiture tôle', '40', 'Remise en état de la couverture existante.', '/services/remplacement-toles-toiture/'], ['Pose de toiture tôle neuve', '99', 'Tôles neuves, fixations, faîtages et arêtiers.', '/services/remplacement-toles-toiture/'], ['Étanchéité de toiture', '', 'Toitures-terrasses, tôle, chéneaux : Véral, membrane ou résine.', '/services/etancheite-toiture/'], ['Recherche et réparation de fuite', '', 'Le prix dépend de l\'origine de la fuite.', '/services/recherche-reparation-fuite-toiture/'], ['Nettoyage de toiture et façade', '', 'Selon la surface, le support et l\'accès.', '/services/nettoyage-demoussage-toiture-facade/']];
 pages.push(page({
   path: '/tarifs/', current: '/tarifs/',
   title: 'Prix toiture en Guadeloupe : peinture dès 29 €/m² | Tarifs',
   desc: 'Tarifs couvreur en Guadeloupe : peinture de toiture tôle dès 29 €/m², rénovation dès 40 €/m², pose neuve dès 99 €/m². Étanchéité et fuites sur devis.',
   graph: [crumbsLd([['Accueil', '/'], ['Tarifs', '/tarifs/']]), faqLd(FAQ_PRIX, '/tarifs/')],
   body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ['Tarifs', '/tarifs/']])}<h1 id="h1" data-enter>Tarifs de nos travaux de toiture</h1><p class="lede" data-enter="2">Des prix de départ clairs. Le prix exact est fixé après une visite gratuite, selon l'état de la toiture et l'accès.</p><div class="actions" data-enter="3">${btn('/contact/', 'Estimer mon chantier', 'sky')}</div></div>
-  <div class="bz photo" data-enter="3"><div class="core">${img('toit-rouge-collines', 'Toiture en tôle rouge refaite dans les collines de Guadeloupe', { eager: true })}</div></div>
-</div></section>
-<section class="sec"><div class="wrap">
-  <div class="head"><h2 id="t-h" class="rv">Prix de départ par prestation</h2></div>
-  <ul class="prices">
-    ${[['Peinture de toiture tôle', '29 €', '/m²', 'Nettoyage, traitement antirouille, tire-fonds vérifiés, couches croisées au pistolet Airless.', '/services/peinture-toiture-tole/'], ['Rénovation de toiture tôle', '40 €', '/m²', 'Remise en état de la couverture existante.', '/services/remplacement-toles-toiture/'], ['Pose de toiture tôle neuve', '99 €', '/m²', 'Tôles neuves, fixations, faîtages et arêtiers.', '/services/remplacement-toles-toiture/'], ['Étanchéité de toiture', 'Sur devis', '', 'Toitures-terrasses, tôle, chéneaux : Véral, membrane ou résine.', '/services/etancheite-toiture/'], ['Recherche et réparation de fuite', 'Sur devis', '', 'Le prix dépend de l\'origine de la fuite.', '/services/recherche-reparation-fuite-toiture/'], ['Nettoyage de toiture et façade', 'Sur devis', '', 'Selon la surface, le support et l\'accès.', '/services/nettoyage-demoussage-toiture-facade/']].map(([n, p, u, d, l]) => `<li><div class="bz" style="height:100%"><div class="core"><span class="from">${u ? 'À partir de' : 'Prix'}</span><span class="amt"${u ? '' : ' style="font-size:clamp(1.8rem,3vw,2.3rem)"'}>${p}${u ? `<small>${u}</small>` : ''}</span><h3>${n}</h3><p>${d}</p><a class="link" href="${l}">Voir le service</a></div></div></li>`).join('')}
+${phero({ crumb: [['Accueil', '/'], ['Tarifs', '/tarifs/']], h1: 'Tarifs de nos travaux de toiture', lede: 'Des prix de départ clairs. Le prix exact est fixé après une visite gratuite, selon l\'état de la toiture et l\'accès.', photo: 'toit-rouge-collines', alt: 'Toiture en tôle rouge refaite dans les collines de Guadeloupe', actions: btn('/contact/', 'Estimer mon chantier') })}
+<section class="sec" aria-labelledby="t-h"><div class="wrap">
+  ${sh('t-h', 'Prix de départ par prestation')}
+  <ul class="price-list">
+    ${PRICES.map(([n, p, d, l]) => `<li><a class="price-row" href="${l}"><span class="price-n">${n}</span><span class="price-d">${d}</span><span class="price-v">${p ? `<small>dès</small>${p} €<small>/m²</small>` : '<small>sur devis</small>'}</span></a></li>`).join('')}
   </ul>
 </div></section>
-<section class="sec mist" aria-labelledby="fq-h"><div class="wrap"><div class="head"><h2 id="fq-h" class="rv">Questions sur les prix</h2></div>${faqBlock(FAQ_PRIX)}</div></section>
+<section class="sec tone" aria-labelledby="fq-h"><div class="wrap faq-grid"><div><h2 id="fq-h" data-rv>Questions sur les prix</h2></div>${faqBlock(FAQ_PRIX)}</div></section>
 ${closeBand()}`,
 }));
 
@@ -588,55 +579,43 @@ pages.push(page({
   desc: 'EL Rénovation Toiture, entreprise de couverture installée au Gosier : peinture et étanchéité de toitures en tôle, réparations, nettoyage, dans toute la Guadeloupe.',
   graph: [crumbsLd([['Accueil', '/'], ["L'entreprise", '/a-propos/']])],
   body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ["L'entreprise", '/a-propos/']])}<h1 id="h1" data-enter>Une entreprise de couverture installée au Gosier</h1><p class="lede" data-enter="2">EL Rénovation Toiture s'occupe des toits en tôle de Guadeloupe : peinture, étanchéité, réparation de fuites, remplacement de tôles, nettoyage des toitures et des façades.</p></div>
-  <div class="bz photo" data-enter="3"><div class="core">${img('camion-el-renovation', 'Camion floqué EL Rénovation Toiture garé devant un bâtiment', { eager: true })}</div></div>
-</div></section>
-<section class="sec"><div class="wrap split">
+${phero({ crumb: [['Accueil', '/'], ["L'entreprise", '/a-propos/']], h1: 'Une entreprise de couverture installée au Gosier', lede: 'EL Rénovation Toiture s\'occupe des toits en tôle de Guadeloupe : peinture, étanchéité, réparation de fuites, remplacement de tôles, nettoyage des toitures et des façades.', photo: 'camion-el-renovation', alt: 'Camion floqué EL Rénovation Toiture garé devant un bâtiment' })}
+<section class="sec" aria-labelledby="a-h"><div class="wrap prose-grid">
   <div class="prose">
-    <h2 class="rv" style="margin-top:0">Ce que nous faisons</h2>
+    <h2 id="a-h" data-rv>Ce que nous faisons</h2>
     <p>Notre spécialité, ce sont les toitures en tôle : les traiter, les repeindre, les rendre étanches et remplacer les tôles qui ne peuvent plus l'être. Nous refaisons aussi l'étanchéité des toitures-terrasses et des chéneaux, et nous nettoyons toitures et façades.</p>
     <h3>Notre façon de travailler</h3>
-    <ul class="checks">
-      <li>${I.check}<span>Visite et devis gratuits, partout en Guadeloupe.</span></li>
-      <li>${I.check}<span>Un diagnostic de la toiture avant tout chiffrage.</span></li>
-      <li>${I.check}<span>Des photos avant et après pour chaque chantier.</span></li>
-      <li>${I.check}<span>Peintures et résines professionnelles anti-corrosion et anti-UV.</span></li>
-    </ul>
+    <ol class="rules"><li>Visite et devis gratuits, partout en Guadeloupe.</li><li>Un diagnostic de la toiture avant tout chiffrage.</li><li>Des photos avant et après pour chaque chantier.</li><li>Peintures et résines professionnelles anti-corrosion et anti-UV.</li></ol>
   </div>
-  <div class="bz photo"><div class="core">${img('peinture-airless', 'Couvreur EL Rénovation appliquant la peinture au pistolet Airless')}</div></div>
+  <div class="prose-media"><div class="frame">${img('peinture-airless', 'Couvreur EL Rénovation appliquant la peinture au pistolet Airless', { sizes: '(max-width: 820px) 92vw, 40vw' })}</div></div>
 </div></section>
-<section class="band-photo" aria-label="Toiture refaite">${img('bandeau-collines', 'Toiture en tôle rouge neuve dans les collines verdoyantes', { sizes: '100vw' })}<div class="wrap"><blockquote>Rue de l'Océanie, au Gosier. Sur les toits de toute l'île.</blockquote></div></section>
+<figure class="band" aria-label="Toiture refaite dans les collines">${img('bandeau-collines', 'Toiture en tôle rouge neuve dans les collines verdoyantes', { sizes: '100vw' })}</figure>
 ${closeBand()}`,
 }));
 
 /* ZONES */
 pages.push(page({
-  path: '/zones-intervention/', current: '',
+  path: '/zones-intervention/', current: '/zones-intervention/',
   title: "Couvreur en Grande-Terre et Basse-Terre | Zones d'intervention",
   desc: "Couvreur basé au Gosier, nous intervenons dans toute la Guadeloupe : Les Abymes, Baie-Mahault, Sainte-Anne, Saint-François, Petit-Bourg, Basse-Terre.",
   graph: [crumbsLd([['Accueil', '/'], ["Zones d'intervention", '/zones-intervention/']])],
   body: `
-<section class="phero" aria-labelledby="h1"><div class="wrap">
-  <div>${crumbs([['Accueil', '/'], ["Zones d'intervention", '/zones-intervention/']])}<h1 id="h1" data-enter>Couvreur dans toute la Guadeloupe</h1><p class="lede" data-enter="2">Nous sommes installés rue de l'Océanie, au Gosier, et nous intervenons en Grande-Terre comme en Basse-Terre. Le déplacement est gratuit.</p></div>
-  <div class="bz photo" data-enter="3"><div class="core">${img('faitage-vue-mer', 'Toiture refaite face à la mer en Guadeloupe', { eager: true })}</div></div>
+${phero({ crumb: [['Accueil', '/'], ["Zones d'intervention", '/zones-intervention/']], h1: 'Couvreur dans toute la Guadeloupe', lede: 'Nous sommes installés rue de l\'Océanie, au Gosier, et nous intervenons en Grande-Terre comme en Basse-Terre. Le déplacement est gratuit.', photo: 'faitage-vue-mer', alt: 'Toiture refaite face à la mer en Guadeloupe' })}
+<section class="sec" aria-labelledby="gt-h"><div class="wrap zones">
+  <div class="zones-h"><h2 id="gt-h" data-rv>Grande-Terre</h2><p>Au départ du Gosier, nous sommes vite sur place en Grande-Terre, du littoral sud aux communes du nord.</p></div>
+  <div class="zones-l zones-wide"><ul>${TOWNS_GT.map((t) => `<li${t === 'Le Gosier' ? ' class="base"' : ''}>${t}</li>`).join('')}</ul></div>
 </div></section>
-<section class="sec"><div class="wrap zone">
-  <div><h2 class="rv">Grande-Terre</h2><p class="lede" style="margin-top:18px">Au départ du Gosier, nous sommes vite sur place en Grande-Terre, du littoral sud aux communes du nord.</p></div>
-  <ul class="towns" aria-label="Communes de Grande-Terre">${TOWNS_GT.map((t) => `<li${t === 'Le Gosier' ? ' class="home"' : ''}>${t}</li>`).join('')}</ul>
+<section class="sec tone" aria-labelledby="bt-h"><div class="wrap zones">
+  <div class="zones-h"><h2 id="bt-h" data-rv>Basse-Terre</h2><p>Côte au vent et côte sous le vent : le climat change, les toits souffrent différemment. Plus de pluie et d'humidité d'un côté, plus de soleil et de sel de l'autre.</p></div>
+  <div class="zones-l zones-wide"><ul>${TOWNS_BT.map((t) => `<li>${t}</li>`).join('')}</ul></div>
 </div></section>
-<section class="sec mist"><div class="wrap zone">
-  <div><h2 class="rv">Basse-Terre</h2><p class="lede" style="margin-top:18px">Côte au vent et côte sous le vent : le climat change, les toits souffrent différemment. Plus de pluie et d'humidité d'un côté, plus de soleil et de sel de l'autre.</p></div>
-  <ul class="towns" aria-label="Communes de Basse-Terre">${TOWNS_BT.map((t) => `<li>${t}</li>`).join('')}</ul>
-</div></section>
-<section class="sec"><div class="wrap prose">
-  <h2 class="rv" style="margin-top:0">Les îles du sud</h2>
-  <p>Pour un chantier à Marie-Galante, aux Saintes ou à La Désirade, appelez-nous pour en parler : la logistique se prévoit avec vous.</p>
+<section class="sec" aria-labelledby="il-h"><div class="wrap prose-grid">
+  <div class="prose"><h2 id="il-h" data-rv>Les îles du sud</h2><p>Pour un chantier à Marie-Galante, aux Saintes ou à La Désirade, appelez-nous pour en parler : la logistique se prévoit avec vous.</p></div>
 </div></section>
 ${closeBand()}`,
 }));
 
-/* CONTACT / DEVIS (keeps the old /contact/ URL) */
+/* CONTACT / DEVIS (garde l'ancienne URL /contact/) */
 const svcOpts = [['peinture', 'Peinture de toiture'], ['renovation', 'Rénovation de toiture'], ['installation', 'Toiture neuve'], ['remplacement', 'Remplacement de tôles'], ['etancheite', 'Étanchéité'], ['fuite', 'Fuite à réparer'], ['nettoyage', 'Nettoyage, démoussage']];
 pages.push(page({
   path: '/contact/', current: '/contact/',
@@ -644,43 +623,42 @@ pages.push(page({
   desc: 'Devis gratuit de toiture en Guadeloupe : première estimation en ligne pour la peinture de toiture tôle, déplacement gratuit. Tél. 0690 06 99 53.',
   graph: [crumbsLd([['Accueil', '/'], ['Devis', '/contact/']]), { '@type': 'ContactPage', url: SITE + '/contact/', about: { '@id': SITE + '/#entreprise' } }],
   body: `
-<section class="phero" aria-labelledby="h1" style="padding-bottom:clamp(40px,5vw,64px)"><div class="wrap" style="grid-template-columns:1fr">
-  <div>${crumbs([['Accueil', '/'], ['Devis', '/contact/']])}<h1 id="h1" data-enter>Demander un devis gratuit</h1><p class="lede" data-enter="2">Décrivez votre toiture en une minute. Vous voyez tout de suite une première estimation, et nous vous rappelons pour fixer la visite gratuite.</p></div>
+<section class="phero phero-solo" aria-labelledby="h1"><div class="wrap">
+  ${crumbs([['Accueil', '/'], ['Devis', '/contact/']])}
+  <h1 id="h1" data-in>Demander un devis gratuit</h1>
+  <p class="lede" data-in="2">Décrivez votre toiture en une minute. Vous voyez tout de suite une première estimation, et nous vous rappelons pour fixer la visite gratuite.</p>
 </div></section>
-<section class="sec tight"><div class="wrap quote">
-  <form class="form bz" id="devis" name="devis" method="POST" data-endpoint="${FORM_ENDPOINT}" enctype="multipart/form-data" novalidate>
-    <div class="core">
-      <input type="hidden" name="form-name" value="devis">
-      <p hidden><label>Ne pas remplir <input name="site-web"></label></p>
-      <fieldset><legend>Quels travaux ?</legend>
-        <div class="opts">${svcOpts.map(([v, n]) => `<label class="opt"><input type="radio" name="service" value="${v}"><span>${n}</span></label>`).join('')}</div>
-        <p class="err" id="service-err" role="alert" style="color:var(--tole);font-weight:600;margin:8px 0 0"></p>
-      </fieldset>
-      <fieldset><legend>Surface approximative</legend>
-        <div class="range"><input type="range" id="surface" name="surface" min="10" max="400" step="5" value="100" aria-label="Surface de la toiture en mètres carrés"><output id="surface-out" for="surface">100 m²</output></div>
-        <p class="muted" style="font-size:.92rem;margin-top:8px">Pour une maison de plain-pied, la toiture fait souvent un peu plus que la surface habitable.</p>
-      </fieldset>
-      <fieldset><legend>Vos coordonnées</legend>
-        <div class="row2">
-          <div class="field"><label for="nom">Nom</label><input id="nom" name="nom" autocomplete="name" required><span class="err" id="nom-err" role="alert"></span></div>
-          <div class="field"><label for="tel">Téléphone</label><input id="tel" name="telephone" type="tel" autocomplete="tel" inputmode="tel" required><span class="err" id="tel-err" role="alert"></span></div>
-        </div>
-        <div class="row2">
-          <div class="field"><label for="commune">Commune du chantier</label><select id="commune" name="commune" required><option value="">Choisir</option>${TOWNS.map((t) => `<option>${t}</option>`).join('')}<option>Marie-Galante</option><option>Les Saintes</option><option>La Désirade</option></select><span class="err" id="commune-err" role="alert"></span></div>
-          <div class="field"><label for="email">E-mail (facultatif)</label><input id="email" name="email" type="email" autocomplete="email"><span class="err"></span></div>
-        </div>
-        <div class="field" id="photos-field"><label for="photos">Photos du toit (facultatif)</label><input id="photos" name="photos" type="file" accept="image/*" multiple></div>
-        <div class="field"><label for="message">Précisions (facultatif)</label><textarea id="message" name="message" rows="4"></textarea></div>
-      </fieldset>
-      <label class="consent"><input type="checkbox" id="consent" name="consentement" value="oui"><span>J'accepte que mes informations servent uniquement à me recontacter pour ce devis. <a href="/mentions-legales/#confidentialite">Confidentialité</a></span></label>
-      <p class="err" id="consent-err" role="alert" style="color:var(--tole);font-weight:600;margin-top:-12px"></p>
-      <div class="actions" style="margin-top:8px"><button class="btn sky" type="submit"><span class="t">Envoyer ma demande</span><span class="ic">${I.arrow}</span></button><a class="btn ghost" id="wa" href="${BIZ.wa}" rel="noopener"><span class="t">Envoyer par WhatsApp</span><span class="ic">${I.wa}</span></a></div>
-      <p class="err" id="send-err" role="alert" style="color:var(--tole);font-weight:600;margin-top:14px"></p>
-    </div>
+<section class="sec sec-top0"><div class="wrap quote">
+  <form class="form" id="devis" name="devis" method="POST" data-endpoint="${FORM_ENDPOINT}" enctype="multipart/form-data" novalidate>
+    <p hidden><label>Ne pas remplir <input name="site-web" tabindex="-1" autocomplete="off"></label></p>
+    <fieldset><legend><span>01</span>Quels travaux ?</legend>
+      <div class="opts">${svcOpts.map(([v, n]) => `<label class="opt"><input type="radio" name="service" value="${v}"><span>${n}</span></label>`).join('')}</div>
+      <p class="err" id="service-err" role="alert"></p>
+    </fieldset>
+    <fieldset><legend><span>02</span>Surface approximative</legend>
+      <div class="range"><input type="range" id="surface" name="surface" min="10" max="400" step="5" value="100" aria-label="Surface de la toiture en mètres carrés"><output id="surface-out" for="surface">100 m²</output></div>
+      <p class="hint">Pour une maison de plain-pied, la toiture fait souvent un peu plus que la surface habitable.</p>
+    </fieldset>
+    <fieldset><legend><span>03</span>Vos coordonnées</legend>
+      <div class="row2">
+        <div class="field"><label for="nom">Nom</label><input id="nom" name="nom" autocomplete="name" required><span class="err" id="nom-err" role="alert"></span></div>
+        <div class="field"><label for="tel">Téléphone</label><input id="tel" name="telephone" type="tel" autocomplete="tel" inputmode="tel" required><span class="err" id="tel-err" role="alert"></span></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="commune">Commune du chantier</label><select id="commune" name="commune" required><option value="">Choisir</option>${TOWNS.map((t) => `<option>${t}</option>`).join('')}<option>Marie-Galante</option><option>Les Saintes</option><option>La Désirade</option></select><span class="err" id="commune-err" role="alert"></span></div>
+        <div class="field"><label for="email">E-mail (facultatif)</label><input id="email" name="email" type="email" autocomplete="email"></div>
+      </div>
+      <div class="field" id="photos-field"><label for="photos">Photos du toit (facultatif)</label><input id="photos" name="photos" type="file" accept="image/*" multiple></div>
+      <div class="field"><label for="message">Précisions (facultatif)</label><textarea id="message" name="message" rows="4"></textarea></div>
+    </fieldset>
+    <label class="consent"><input type="checkbox" id="consent" name="consentement" value="oui"><span>J'accepte que mes informations servent uniquement à me recontacter pour ce devis. <a href="/mentions-legales/#confidentialite">Confidentialité</a></span></label>
+    <p class="err" id="consent-err" role="alert"></p>
+    <div class="acts"><button class="btn" type="submit"><span class="t">Envoyer ma demande</span><span class="btn-i" aria-hidden="true">${I.right}</span></button><a class="btn btn-line" id="wa" href="${BIZ.wa}" rel="noopener">Envoyer par WhatsApp</a></div>
+    <p class="note" id="send-err" role="status"></p>
   </form>
-  <aside style="display:grid;gap:18px;position:sticky;top:110px">
-    <div class="bz estimate"><div class="core"><span class="from" style="color:var(--sky-2);font-weight:700;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase">Première estimation</span><p class="big" id="estimation" aria-live="polite">—</p><p id="estimation-note">Choisissez un type de travaux pour voir une première estimation.</p></div></div>
-    <div class="bz"><div class="core" style="padding:26px"><h2 style="font-size:1.25rem;margin-bottom:12px">Plutôt au téléphone ?</h2><p class="muted">Appelez-nous, nous prenons les détails de votre toiture directement.</p><a class="btn" href="tel:${BIZ.telIntl}"><span class="t">${BIZ.tel}</span><span class="ic">${I.phone}</span></a><p class="muted" style="margin-top:16px;font-size:.95rem">${I.pin.replace('<svg', '<svg style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"')}${BIZ.street}, ${BIZ.city}</p></div></div>
+  <aside class="quote-side">
+    <div class="estimate"><p class="estimate-k">Première estimation</p><p class="estimate-v" id="estimation" aria-live="polite">—</p><p class="estimate-n" id="estimation-note">Choisissez un type de travaux pour voir une première estimation.</p></div>
+    <div class="callcard"><h2>Plutôt au téléphone ?</h2><p>Appelez-nous, nous prenons les détails de votre toiture directement.</p><a class="callcard-tel" href="tel:${BIZ.telIntl}">${BIZ.tel}</a><p class="callcard-a">${BIZ.street}, ${BIZ.city}</p></div>
   </aside>
 </div></section>`,
 }));
@@ -692,29 +670,36 @@ pages.push(page({
   desc: 'Mentions légales, hébergement et politique de confidentialité du site EL Rénovation Toiture Guadeloupe.',
   graph: [crumbsLd([['Accueil', '/'], ['Mentions légales', '/mentions-legales/']])],
   body: `
-<section class="phero" aria-labelledby="h1" style="padding-bottom:48px"><div class="wrap" style="grid-template-columns:1fr"><div>${crumbs([['Accueil', '/'], ['Mentions légales', '/mentions-legales/']])}<h1 id="h1">Mentions légales</h1></div></div></section>
-<section class="sec tight"><div class="wrap prose">
-  <!-- À COMPLÉTER PAR L'ENTREPRISE avant la mise en ligne : forme juridique, SIRET, responsable, assureur décennale, hébergeur. -->
-  <h2 style="margin-top:0">Éditeur du site</h2>
+<section class="phero phero-solo" aria-labelledby="h1"><div class="wrap">${crumbs([['Accueil', '/'], ['Mentions légales', '/mentions-legales/']])}<h1 id="h1">Mentions légales</h1></div></section>
+<section class="sec sec-top0"><div class="wrap prose-grid"><div class="prose">
+  <!-- À COMPLÉTER PAR L'ENTREPRISE avant la mise en ligne : forme juridique, SIRET, responsable, assureur décennale. -->
+  <h2>Éditeur du site</h2>
   <p>${esc(BIZ.name)}<br>${BIZ.street}, ${BIZ.zip} ${BIZ.city}, Guadeloupe<br>Téléphone : ${BIZ.tel}<br>E-mail : ${BIZ.email}</p>
   <p>Forme juridique et SIRET : <span class="todo">à compléter</span><br>Responsable de la publication : <span class="todo">à compléter</span></p>
   <h2>Assurance professionnelle</h2>
   <p>Assurance décennale : <span class="todo">assureur et zone couverte à compléter</span></p>
   <h2>Hébergement</h2>
-  <p><span class="todo">Nom et adresse de l'hébergeur à compléter</span></p>
+  <p>Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis.</p>
+  <h2>Typographie</h2>
+  <p>Apfel Grotezk, par Collletttivo, sous licence SIL Open Font License.</p>
   <h2>Photos</h2>
   <p>Les photos de chantiers publiées sur ce site sont celles de l'entreprise.</p>
   <h2 id="confidentialite">Confidentialité</h2>
   <p>Les informations envoyées par le formulaire de devis (nom, téléphone, commune, e-mail, photos, message) servent uniquement à vous recontacter au sujet de votre demande. Elles ne sont ni vendues ni transmises à des tiers, et elles sont conservées le temps nécessaire au suivi de votre demande.</p>
   <p>Vous pouvez demander à consulter, corriger ou supprimer vos informations en écrivant à ${BIZ.email}.</p>
   <p>Ce site ne dépose pas de cookie publicitaire.</p>
-</div></section>`,
+</div></div></section>`,
 }));
 
 /* 404 */
 page({
   path: '/404.html', title: 'Page introuvable | EL Rénovation Toiture', desc: 'Cette page n\'existe pas ou a été déplacée.',
-  body: `<section class="phero" style="min-height:80dvh;display:flex;align-items:center"><div class="wrap" style="grid-template-columns:1fr"><div><h1>Cette page n'existe pas</h1><p class="lede">Elle a peut-être été déplacée avec la nouvelle version du site.</p><div class="actions">${btn('/', "Retour à l'accueil", 'sky')}${btn('/contact/', 'Demander un devis', 'ghost')}</div></div></div></section>`,
+  body: `<section class="nf" aria-labelledby="h1"><div class="wrap">
+  <p class="nf-code" aria-hidden="true" data-w="404"></p>
+  <h1 id="h1">Ce toit-là n'existe pas</h1>
+  <p class="lede">La page a peut-être été déplacée avec la nouvelle version du site.</p>
+  <div class="acts">${btn('/', "Retour à l'accueil")}<a class="btn btn-line" href="/contact/">Demander un devis</a></div>
+</div></section>`,
 });
 
 /* sitemap + robots + manifest */
@@ -724,5 +709,5 @@ ${pages.map((p) => `<url><loc>${SITE}${p}</loc><lastmod>${TODAY}</lastmod></url>
 </urlset>
 `);
 writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-writeFileSync(join(ROOT, 'site.webmanifest'), JSON.stringify({ name: BIZ.name, short_name: 'EL Toiture', start_url: '/', display: 'standalone', background_color: '#0a1a30', theme_color: '#0a1a30', icons: [{ src: '/img/logo-256.webp', sizes: '256x256', type: 'image/webp' }, { src: '/img/logo-512.webp', sizes: '512x512', type: 'image/webp' }] }));
+writeFileSync(join(ROOT, 'site.webmanifest'), JSON.stringify({ name: BIZ.name, short_name: 'EL Toiture', start_url: '/', display: 'standalone', background_color: '#e9eaea', theme_color: '#0e1a24', icons: [{ src: '/img/logo-256.webp', sizes: '256x256', type: 'image/webp' }, { src: '/img/logo-512.webp', sizes: '512x512', type: 'image/webp' }] }));
 console.log(pages.length, 'pages');

@@ -1,89 +1,129 @@
+/* EL Rénovation Toiture : comportements du site.
+   Tout le contenu est visible sans ce fichier ; il ajoute seulement le geste. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const PHONE = '0690 06 99 53', WA = 'https://wa.me/590690069953';
 
-  /* menu */
+  /* ---------- navigation : pleine sur le contenu, se retire en descendant ---------- */
+  const nav = $('[data-nav]');
+  if (nav) {
+    let last = scrollY, ticking = false;
+    const update = () => {
+      const y = scrollY;
+      nav.classList.toggle('is-solid', y > 24);
+      nav.classList.toggle('is-away', y > 640 && y > last + 2 && !document.body.classList.contains('menu-open'));
+      if (y < last - 2 || y < 640) nav.classList.remove('is-away');
+      last = y; ticking = false;
+    };
+    addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    update();
+    nav.addEventListener('focusin', () => nav.classList.remove('is-away'));
+  }
+
+  /* ---------- menu plein écran ---------- */
   const burger = $('.burger'), menu = $('#menu');
   if (burger && menu) {
-    const set = (open) => {
+    $$('.menu-links a', menu).forEach((a, i) => a.style.setProperty('--i', i));
+    const here = location.pathname;
+    $$('.menu-links a, .nav-links a').forEach((a) => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); });
+    const set = (open, back = true) => {
       burger.setAttribute('aria-expanded', open);
-      burger.setAttribute('aria-label', open ? 'Fermer le menu' : 'Ouvrir le menu');
-      menu.classList.toggle('open', open);
+      $('.burger-t', burger).textContent = open ? 'Fermer' : 'Menu';
+      menu.classList.toggle('is-open', open);
       menu.toggleAttribute('inert', !open);
-      document.body.style.overflow = open ? 'hidden' : '';
+      document.body.classList.toggle('menu-open', open);
+      document.documentElement.style.overflow = open ? 'hidden' : '';
+      if (open) setTimeout(() => $('a', menu)?.focus({ preventScroll: true }), 300);
+      else if (back) burger.focus({ preventScroll: true });
     };
     burger.addEventListener('click', () => set(burger.getAttribute('aria-expanded') !== 'true'));
-    menu.addEventListener('click', (e) => { if (e.target.closest('a')) set(false); });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+    menu.addEventListener('click', (e) => { if (e.target.closest('a')) set(false, false); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('is-open')) set(false); });
+    matchMedia('(min-width: 1061px)').addEventListener('change', (m) => { if (m.matches) set(false, false); });
   }
 
-  /* before / after */
-  $$('.ba').forEach((ba) => {
+  /* ---------- avant / après : la couche recouvre la tôle ---------- */
+  $$('[data-ba]').forEach((ba) => {
     const input = $('input', ba);
-    const put = (v) => { ba.style.setProperty('--p', v + '%'); input.value = v; input.setAttribute('aria-valuetext', `${Math.round(v)} % avant`); };
-    input.addEventListener('input', () => put(+input.value));
-    if (ba.dataset.sweep !== undefined && !still) {
-      let t0 = null; const from = 92, to = 38, dur = 1800;
-      const go = (t) => { t0 ??= t; const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 4); put(from + (to - from) * e); if (k < 1) requestAnimationFrame(go); };
-      put(from); setTimeout(() => requestAnimationFrame(go), 700);
-    } else put(+input.value || 50);
+    const put = (v) => {
+      v = Math.max(0, Math.min(100, v));
+      ba.style.setProperty('--p', v + '%');
+      input.value = Math.round(v);
+      input.setAttribute('aria-valuetext', `${Math.round(100 - v)} % de la toiture repeinte`);
+    };
+    put(+input.value || 50);
+    let touched = false;
+    input.addEventListener('input', () => { touched = true; put(+input.value); });
+    /* le glissé suit le doigt même hors de l'input invisible */
+    ba.addEventListener('pointerdown', (e) => {
+      touched = true;
+      const r = ba.getBoundingClientRect();
+      const at = (x) => put(((x - r.left) / r.width) * 100);
+      at(e.clientX);
+      const move = (ev) => at(ev.clientX);
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    });
+    /* en défilant, la peinture avance d'elle-même, jusqu'à ce que le visiteur prenne la main */
+    if (ba.hasAttribute('data-scrub') && !calm.matches) {
+      let raf = 0;
+      const scrub = () => {
+        raf = 0;
+        if (touched) return;
+        const r = ba.getBoundingClientRect(), vh = innerHeight;
+        const k = Math.max(0, Math.min(1, (vh - r.top) / (vh + r.height * 0.4)));
+        put(96 - 70 * (1 - Math.pow(1 - k, 2)));
+      };
+      const io = new IntersectionObserver(([e]) => {
+        if (e.isIntersecting) addEventListener('scroll', onScroll, { passive: true });
+        else removeEventListener('scroll', onScroll);
+      });
+      const onScroll = () => { if (!raf) raf = requestAnimationFrame(scrub); };
+      io.observe(ba); scrub();
+    }
   });
 
-  /* colour picker */
-  const picker = $('#couleurs');
-  if (picker) {
-    const roof = $$('.roof', picker), name = $('.swname', picker), cta = $('#cta-couleur', picker);
-    $$('.sw button', picker).forEach((b) => b.addEventListener('click', () => {
-      $$('.sw button', picker).forEach((x) => x.setAttribute('aria-pressed', x === b));
-      roof.forEach((r) => r.setAttribute('fill', b.dataset.c));
-      name.textContent = b.dataset.n;
-      if (cta) cta.href = cta.href.split('?')[0] + '?service=peinture&couleur=' + encodeURIComponent(b.dataset.n);
-    }));
+  /* choix du chantier montré */
+  $$('[data-pair]').forEach((b) => b.addEventListener('click', () => {
+    $$('[data-pair]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    $$('[data-pair-panel]').forEach((p) => { p.hidden = p.dataset.pairPanel !== b.dataset.pair; });
+  }));
+
+  /* ---------- titres : un léger tassement en entrant, créé seulement hors écran ---------- */
+  const rvs = $$('[data-rv]');
+  if (rvs.length && 'IntersectionObserver' in window && !calm.matches) {
+    const vh = innerHeight;
+    const later = rvs.filter((el) => el.getBoundingClientRect().top > vh);
+    later.forEach((el) => el.classList.add('rv-wait'));
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('rv-go');
+      requestAnimationFrame(() => e.target.classList.remove('rv-wait'));
+      io.unobserve(e.target);
+    }), { rootMargin: '0px 0px -8% 0px' });
+    later.forEach((el) => io.observe(el));
   }
 
-  /* rails */
-  $$('[data-rail]').forEach((wrap) => {
-    const rail = $('.rail', wrap);
-    const step = (d) => rail.scrollBy({ left: d * rail.clientWidth * 0.8, behavior: still ? 'auto' : 'smooth' });
-    $('[data-prev]', wrap)?.addEventListener('click', () => step(-1));
-    $('[data-next]', wrap)?.addEventListener('click', () => step(1));
-    rail.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
-  });
-
-  /* heading reveal */
-  const rvs = $$('.rv');
-  if (rvs.length && 'IntersectionObserver' in window && !still) {
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
-    rvs.forEach((el) => io.observe(el));
-  } else rvs.forEach((el) => el.classList.add('in'));
-
-  /* towns light up one by one */
-  const towns = $$('.towns li');
-  if (towns.length && !still) {
-    const tio = new IntersectionObserver((es) => {
-      if (!es[0].isIntersecting) return; tio.disconnect();
-      towns.forEach((li, i) => setTimeout(() => li.classList.add('on'), 60 * i));
-    }, { threshold: .3 });
-    tio.observe($('.towns'));
-  } else towns.forEach((li) => li.classList.add('on'));
-
-  /* gallery filter + lightbox */
+  /* ---------- réalisations : filtres et visionneuse ---------- */
   const grid = $('#galerie');
   if (grid) {
     $$('.filters button').forEach((b) => b.addEventListener('click', () => {
       $$('.filters button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-      $$('figure', grid).forEach((f) => { f.hidden = b.dataset.f !== 'tout' && f.dataset.cat !== b.dataset.f; });
+      $$('li', grid).forEach((li) => { li.hidden = b.dataset.f !== 'tout' && li.dataset.cat !== b.dataset.f; });
     }));
     const dlg = $('#lightbox'), big = $('img', dlg);
+    let from = null;
     grid.addEventListener('click', (e) => {
-      const btn = e.target.closest('button'); if (!btn) return;
-      const img = $('img', btn); big.src = btn.dataset.full; big.alt = img.alt; dlg.showModal();
+      const btn = e.target.closest('button[data-full]'); if (!btn) return;
+      from = btn; big.src = btn.dataset.full; big.alt = $('img', btn).alt; dlg.showModal();
     });
-    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target === big) dlg.close(); });
+    dlg.addEventListener('close', () => from?.focus());
   }
 
-  /* quote form */
+  /* ---------- devis ---------- */
   const form = $('#devis');
   if (form) {
     const prices = { peinture: 29, renovation: 40, installation: 99 };
@@ -94,7 +134,7 @@
       const s = $('input[name=service]:checked', form)?.value, m = +surf.value;
       out.value = m + ' m²';
       if (prices[s]) { est.textContent = 'Dès ' + fmt(Math.round(prices[s] * m)); estNote.textContent = `Base ${prices[s]} €/m² pour ${m} m². Le prix final dépend de l'état des tôles et de l'accès, et il est fixé après la visite gratuite.`; }
-      else if (s) { est.textContent = 'Sur devis'; estNote.textContent = "Ce type de travaux se chiffre après avoir vu la toiture. La visite et le devis sont gratuits."; }
+      else if (s) { est.textContent = 'Sur devis'; estNote.textContent = 'Ce type de travaux se chiffre après avoir vu la toiture. La visite et le devis sont gratuits.'; }
       else { est.textContent = '—'; estNote.textContent = 'Choisissez un type de travaux pour voir une première estimation.'; }
     };
     const q = new URLSearchParams(location.search);
@@ -104,51 +144,62 @@
 
     const need = [['nom', 'Indiquez votre nom.'], ['tel', 'Indiquez un numéro pour vous rappeler.'], ['commune', 'Choisissez votre commune.']];
     const check = () => {
-      let ok = true;
-      need.forEach(([id, msg]) => { const f = $('#' + id), e = $('#' + id + '-err'); const bad = !f.value.trim() || (id === 'tel' && f.value.replace(/\D/g, '').length < 10); e.textContent = bad ? (id === 'tel' && f.value.trim() ? 'Ce numéro semble incomplet.' : msg) : ''; f.setAttribute('aria-invalid', bad); if (bad && ok) { f.focus(); ok = false; } });
-      const s = $('#service-err'); const none = !$('input[name=service]:checked', form); s.textContent = none ? 'Choisissez un type de travaux.' : ''; if (none) ok = false;
-      const c = $('#consent'), ce = $('#consent-err'); ce.textContent = c.checked ? '' : 'Cochez la case pour que nous puissions vous recontacter.'; if (!c.checked) ok = false;
-      return ok;
+      let first = null;
+      const s = $('#service-err'), none = !$('input[name=service]:checked', form);
+      s.textContent = none ? 'Choisissez un type de travaux.' : ''; if (none) first ??= $('input[name=service]', form);
+      need.forEach(([id, msg]) => {
+        const f = $('#' + id), e = $('#' + id + '-err');
+        const short = id === 'tel' && f.value.trim() && f.value.replace(/\D/g, '').length < 10;
+        const bad = !f.value.trim() || short;
+        e.textContent = bad ? (short ? 'Ce numéro semble incomplet.' : msg) : '';
+        f.setAttribute('aria-invalid', bad); if (bad) first ??= f;
+      });
+      const c = $('#consent'), ce = $('#consent-err');
+      ce.textContent = c.checked ? '' : 'Cochez la case pour que nous puissions vous recontacter.'; if (!c.checked) first ??= c;
+      first?.focus();
+      return !first;
     };
     const summary = () => {
       const s = $('input[name=service]:checked', form)?.value;
       return `Bonjour, je souhaite un devis.\nTravaux : ${labels[s] || '-'}\nSurface : ${surf.value} m²\nCommune : ${$('#commune').value}\nNom : ${$('#nom').value}\nTéléphone : ${$('#tel').value}\n${$('#message').value}`;
     };
-    $('#wa')?.addEventListener('click', (e) => { e.currentTarget.href = 'https://wa.me/590690069953?text=' + encodeURIComponent(summary()); });
+    const note = $('#send-err');
     const endpoint = form.dataset.endpoint;
     if (!endpoint) { $('#photos-field')?.remove(); $('#wa')?.remove(); }
+    $('#wa')?.addEventListener('click', (e) => { e.currentTarget.href = WA + '?text=' + encodeURIComponent(summary()); });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!check()) return;
       if ($('input[name="site-web"]', form)?.value) return;
+      if (!check()) return;
       if (!endpoint) {
-        window.open('https://wa.me/590690069953?text=' + encodeURIComponent(summary()), '_blank', 'noopener');
-        $('#send-err').style.color = 'inherit';
-        $('#send-err').textContent = "WhatsApp s'ouvre avec votre demande déjà rédigée : ajoutez quelques photos du toit et envoyez. Sans WhatsApp, appelez le 0690 06 99 53.";
+        window.open(WA + '?text=' + encodeURIComponent(summary()), '_blank', 'noopener');
+        note.textContent = `WhatsApp s'ouvre avec votre demande déjà rédigée : ajoutez quelques photos du toit et envoyez. Sans WhatsApp, appelez le ${PHONE}.`;
         return;
       }
-      const btn = $('button[type=submit]', form); btn.disabled = true; btn.querySelector('.t').textContent = 'Envoi en cours';
+      const btn = $('button[type=submit]', form); btn.disabled = true; $('.t', btn).textContent = 'Envoi en cours';
       try {
         const res = await fetch(endpoint, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error(res.status);
-        form.innerHTML = `<p class="sent" role="status">Demande reçue. Nous vous rappelons au ${$('#tel')?.value || 'numéro indiqué'} pour fixer la visite gratuite.</p>`;
-      } catch (err) {
-        btn.disabled = false; btn.querySelector('.t').textContent = 'Envoyer ma demande';
-        $('#send-err').textContent = "L'envoi n'a pas abouti. Appelez le 0690 06 99 53 ou envoyez votre demande par WhatsApp.";
+        const tel = $('#tel').value || 'le numéro indiqué';
+        const done = document.createElement('p'); done.className = 'sent'; done.setAttribute('role', 'status'); done.tabIndex = -1;
+        done.textContent = `Demande reçue. Nous vous rappelons au ${tel} pour fixer la visite gratuite.`;
+        form.replaceChildren(done); done.focus();
+      } catch {
+        btn.disabled = false; $('.t', btn).textContent = 'Envoyer ma demande';
+        note.textContent = `L'envoi n'a pas abouti. Appelez le ${PHONE} ou écrivez-nous sur WhatsApp.`;
       }
     });
   }
-})();
 
-// Mobile action bar: hidden while a block of contact buttons is already on screen
-(() => {
-  const bar = document.querySelector('.bar');
-  const spots = document.querySelectorAll('.hero .actions, .phero .actions, .close .actions, #devis');
-  if (!bar || !spots.length || !('IntersectionObserver' in window)) return;
-  const seen = new Set();
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
-    bar.classList.toggle('off', seen.size > 0);
-  });
-  spots.forEach((s) => io.observe(s));
+  /* ---------- barre mobile : absente quand des boutons de contact sont déjà à l'écran ---------- */
+  const bar = $('.bar');
+  const spots = $$('.hero .acts, .phero .acts, .close .acts, #devis, .foot-legal, .nf .acts');
+  if (bar && spots.length && 'IntersectionObserver' in window) {
+    const seen = new Set();
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
+      bar.classList.toggle('off', seen.size > 0);
+    });
+    spots.forEach((s) => io.observe(s));
+  }
 })();
